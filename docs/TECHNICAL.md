@@ -92,7 +92,7 @@ or a format placeholder is lost.
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | push to `main`, pull requests | builds, runs all tests, keeps the exe as a 14-day artifact |
+| `ci.yml` | push to `main`, pull requests | builds, runs all tests, keeps the exe as a 14-day artifact; lints all YAML with `yamllint` (rules in `.yamllint`: invalid YAML and duplicate keys fail, style findings are warnings only; the tool is pinned by hash in `.github/yamllint/requirements.txt`) |
 | `release.yml` | **Actions > Release > Run workflow**, enter the version from `<Version>` in `DeviceBatteryTray.csproj` | checks the version (format, equal to the project version, tag not taken) and that CI passed on `main`, creates tag `vX.Y.Z`, builds and tests that tag, checks the exe carries `X.Y.Z+<commit>`, writes `SHA256SUMS.txt`, creates a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), publishes the GitHub release |
 
 - Only official GitHub actions are used, each pinned to an exact commit; Dependabot proposes

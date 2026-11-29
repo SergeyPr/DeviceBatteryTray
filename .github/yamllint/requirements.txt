@@ -1,0 +1,9 @@
+# yamllint for the CI "YAML lint" job, pinned with hashes from PyPI so a changed file is refused.
+# Installed with --require-hashes --only-binary=:all: (wheels only, no build scripts run).
+# The PyYAML wheel hash is for CPython 3.13 on Linux x86_64 (the job's setup-python version).
+yamllint==1.38.0 \
+    --hash=sha256:fc394a5b3be980a4062607b8fdddc0843f4fa394152b6da21722f5d59013c220
+pathspec==1.1.1 \
+    --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+pyyaml==6.0.4 \
+    --hash=sha256:50588147ab2c6a59b5f990a4905db80899a6c2bd197e046a6201f1e67587e794
