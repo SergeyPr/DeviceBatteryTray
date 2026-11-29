@@ -26,4 +26,7 @@
   <data name="KindOther" xml:space="preserve"><value>Sonstiges</value></data>
   <data name="Language" xml:space="preserve"><value>Sprache</value></data>
   <data name="LanguageAuto" xml:space="preserve"><value>Systemsprache</value></data>
+  <data name="BudLeft" xml:space="preserve"><value>Links</value></data>
+  <data name="BudRight" xml:space="preserve"><value>Rechts</value></data>
+  <data name="BudCase" xml:space="preserve"><value>Case</value></data>
 </root>

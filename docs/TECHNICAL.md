@@ -9,9 +9,31 @@ asleep, and what the app is (and is not) allowed to do.
 |---|---|---|
 | Windows Bluetooth battery property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` | Classic Bluetooth audio (HFP), LE devices with the Battery Service | none: the value is cached by Windows |
 | Standard HID battery usage (Generic Device Controls `0x06:0x20`, Battery System `0x85:0x65`) | Bluetooth keyboards and mice that declare it, e.g. Keychron K2 | one HID GET_REPORT, only when allowed (below) |
+| Apple "proximity pairing" BLE advertisements (manufacturer `0x004C`, type `0x07`) | AirPods | none: the earbuds broadcast it anyway; the app only listens |
 
 Replies whose report ID differs from the requested one are rejected; some keyboards answer
 GET_REPORT with unrelated reports in rotation.
+
+## AirPods advertisements
+
+Windows keeps no battery level for AirPods. The earbuds broadcast their state several times a second
+in a BLE advertisement, which the app receives with a passive `BluetoothLEAdvertisementWatcher`
+(passive mode sends no scan requests, so nothing is transmitted at all).
+
+- **When:** only while a classic Bluetooth Apple device is connected, for 10 seconds right after it
+  connects, on "Refresh now", and otherwise every 5 minutes (`PollPolicy.ShouldScanAdvertisements`).
+- **Layout** (after the company id; not documented by Apple, confirmed on AirPods 4, model `0x201B`):
+  `[0]` type `0x07`, `[1]` length, `[3..4]` model (little-endian), `[5]` status (bit `0x20`: left
+  bud in the low nibble of `[6]`), `[6]` bud levels as nibbles, `[7]` charging flags (high nibble:
+  left/right/case) and case level (low nibble). A nibble of 0..10 is 0..100 %, 15 means not
+  reported. The encrypted rest of the payload is never read.
+- **Which earbuds are yours:** advertisement addresses are random, so a sender is accepted only if
+  its model equals the PID in the connected device's id (`BTHENUM\{...}_VID&0001004C_PID&201B`), it was
+  heard at least twice, and its signal is at least -80 dBm; the strongest such sender wins.
+- **Case:** the case level is only broadcast while a bud is in the open case. The last value is kept
+  and the tooltip shows its time when it is older than the bud levels.
+- **Privacy:** nearby people's earbuds are heard too. The app never logs addresses or payloads, only
+  the parsed levels of the matched device.
 
 ## Power-safe polling
 
@@ -36,12 +58,18 @@ All states: [icon-preview.png](icon-preview.png).
 ## Security properties
 
 - No network code: no update checks, telemetry or uploads. `NoNetworkGuardTests` fails if the app
-  references a `System.Net*` or `System.Diagnostics.Process` assembly, or imports a DLL other than
-  `cfgmgr32`, `hid`, `kernel32`, `user32`, `shell32`.
+  references a `System.Net*` or `System.Diagnostics.Process` assembly, imports a DLL other than
+  `cfgmgr32`, `hid`, `kernel32`, `user32`, `shell32`, or uses any WinRT namespace outside
+  `Windows.Devices.Bluetooth(.Advertisement)`, `Windows.Foundation(.Collections)` and
+  `Windows.Storage.Streams` (WinRT has its own networking that bypasses `System.Net`).
 - No child processes, no installer, no auto-update.
 - Native DLLs load from System32 only (`DefaultDllImportSearchPaths`).
 - Devices are opened with zero access rights; nothing is ever written to a device.
-- No third-party packages in the app; MSTest is used by the test project only.
+- No third-party packages in the app; MSTest is used by the test project only. The only extra
+  reference is Microsoft's Windows SDK projection (`Microsoft.Windows.SDK.NET.Ref`), which the
+  `net10.0-windows10.0.19041.0` target framework brings in; its version is pinned with
+  `WindowsSdkPackageVersion`, so a new one is never picked up silently (update it by hand). It adds
+  about 25 MB to the exe.
 - The exe carries its version and source commit (shown in the menu header), so a binary can be
   traced to the exact source it was built from.
 
@@ -86,6 +114,7 @@ gh attestation verify .\DeviceBatteryTray.exe -R konstantinpovaliaev/DeviceBatte
 |---|---|
 | Device tree, properties | `Native/DeviceProperties.cs`, `Battery/DeviceTopology.cs` |
 | HID battery reading | `Battery/HidBatterySource.cs`, `Battery/HidValueMath.cs` |
+| AirPods advertisements | `Battery/AppleBleSource.cs` (listening), `Battery/AppleProximity.cs` (parsing, matching) |
 | When to ask a device | `Battery/PollPolicy.cs` |
 | Merging and state | `Battery/BatteryPoller.cs` |
 | Tray icons and menu | `Ui/TrayIcon.cs`, `Ui/TrayIconManager.cs`, `Ui/IconRenderer.cs`, `Ui/TrayApplicationContext.cs` |

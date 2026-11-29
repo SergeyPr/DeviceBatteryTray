@@ -19,6 +19,9 @@ public sealed class NoNetworkGuardTests
         "System.ServiceModel",
     ];
 
+    // The Microsoft Windows SDK projection (Microsoft.Windows.SDK.NET, WinRT.Runtime) is allowed as an assembly;
+    // which of its namespaces the app may touch is checked by ReferencesOnlyAllowedWinRtNamespaces.
+
     private static readonly HashSet<string> AllowedNativeLibraries = new(StringComparer.OrdinalIgnoreCase)
     {
         "cfgmgr32.dll", "hid.dll", "kernel32.dll", "user32.dll", "shell32.dll",
@@ -33,6 +36,42 @@ public sealed class NoNetworkGuardTests
             .ToArray();
 
         Assert.AreEqual(0, offending.Length, "forbidden references: " + string.Join(", ", offending));
+    }
+
+    /// <summary>
+    /// WinRT exposes its own networking (Windows.Web.Http, Windows.Networking.Sockets) that bypasses System.Net,
+    /// so the app may only reference the WinRT namespaces it needs for Bluetooth LE advertisements.
+    /// </summary>
+    private static readonly HashSet<string> AllowedWinRtNamespaces = new(StringComparer.Ordinal)
+    {
+        "Windows.Devices.Bluetooth",
+        "Windows.Devices.Bluetooth.Advertisement",
+        "Windows.Foundation",
+        "Windows.Foundation.Collections",
+        "Windows.Storage.Streams",
+    };
+
+    [TestMethod]
+    public void ReferencesOnlyAllowedWinRtNamespaces()
+    {
+        using var stream = File.OpenRead(App.Location);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        System.Reflection.Metadata.MetadataReader metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+
+        var winRt = new HashSet<string>(StringComparer.Ordinal);
+        foreach (System.Reflection.Metadata.TypeReferenceHandle handle in metadata.TypeReferences)
+        {
+            System.Reflection.Metadata.TypeReference type = metadata.GetTypeReference(handle);
+            string ns = metadata.GetString(type.Namespace);
+            if (ns == "Windows" || ns.StartsWith("Windows.", StringComparison.Ordinal))
+            {
+                winRt.Add(ns);
+            }
+        }
+
+        Assert.IsTrue(winRt.Count > 0, "the scan should see the Bluetooth LE types the app uses");
+        string[] offending = winRt.Where(ns => !AllowedWinRtNamespaces.Contains(ns)).Order().ToArray();
+        Assert.AreEqual(0, offending.Length, "forbidden WinRT namespaces: " + string.Join(", ", offending));
     }
 
     [TestMethod]

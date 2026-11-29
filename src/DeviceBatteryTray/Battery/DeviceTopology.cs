@@ -18,6 +18,9 @@ internal sealed class DeviceTopology
     /// <summary>Container key to the Windows Bluetooth battery percentage.</summary>
     public required IReadOnlyDictionary<string, int> WindowsBattery { get; init; }
 
+    /// <summary>Container key to the Apple product id of classic Bluetooth Apple/Beats audio devices (AirPods).</summary>
+    public IReadOnlyDictionary<string, ushort> AppleModels { get; init; } = new Dictionary<string, ushort>();
+
     public string ContainerKeyFor(string instanceId) =>
         InstanceToContainer.TryGetValue(instanceId.ToUpperInvariant(), out string? key) ? key : InstanceKey(instanceId);
 
@@ -29,6 +32,7 @@ internal sealed class DeviceTopology
         var rootConnected = new Dictionary<string, bool>(StringComparer.Ordinal);
         var anyName = new Dictionary<string, string>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, DeviceKind>(StringComparer.Ordinal);
+        var appleModels = new Dictionary<string, ushort>(StringComparer.Ordinal);
 
         foreach (string id in DeviceProperties.PresentDeviceIds())
         {
@@ -42,6 +46,11 @@ internal sealed class DeviceTopology
                 ? g.ToString("B").ToUpperInvariant()
                 : InstanceKey(id);
             instanceToContainer[id.ToUpperInvariant()] = key;
+
+            if (AppleModelFromInstanceId(id) is ushort model)
+            {
+                appleModels[key] = model;
+            }
 
             string? name = DeviceProperties.GetString(node, DevKeys.FriendlyName);
             if (name is not null)
@@ -93,12 +102,33 @@ internal sealed class DeviceTopology
             Containers = containers,
             InstanceToContainer = instanceToContainer,
             WindowsBattery = battery,
+            AppleModels = appleModels,
         };
     }
 
     internal static bool IsBluetoothRoot(string instanceId) =>
         instanceId.StartsWith(@"BTHENUM\DEV_", StringComparison.OrdinalIgnoreCase) ||
         instanceId.StartsWith(@"BTHLE\DEV_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Classic Bluetooth service nodes carry the device id, e.g. <c>BTHENUM\{0000110B-...}_VID&amp;0001004C_PID&amp;201B\...</c>:
+    /// vendor source 0001 (Bluetooth SIG) with Apple's company id 004C, and the model as PID.
+    /// </summary>
+    internal static ushort? AppleModelFromInstanceId(string instanceId)
+    {
+        const string marker = "_VID&0001004C_PID&";
+        int at = instanceId.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (!instanceId.StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase) || at < 0 ||
+            at + marker.Length + 4 > instanceId.Length)
+        {
+            return null;
+        }
+
+        return ushort.TryParse(instanceId.AsSpan(at + marker.Length, 4), System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture, out ushort model)
+            ? model
+            : null;
+    }
 
     private static string InstanceKey(string instanceId) => "dev:" + instanceId.ToUpperInvariant();
 }

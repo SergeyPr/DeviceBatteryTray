@@ -26,6 +26,30 @@ internal static class PollPolicy
     /// <summary>Wait after a failed request before trying again.</summary>
     public static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
 
+    /// <summary>How often AirPods advertisements are listened to while they are connected.</summary>
+    public static readonly TimeSpan AdvertisementInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Listening to advertisements costs the earbuds nothing (they broadcast anyway), so no input or wake-up
+    /// rules apply: listen while connected, right after a reconnect, on Refresh, otherwise every few minutes.
+    /// </summary>
+    public static bool ShouldScanAdvertisements(DateTimeOffset now, bool connected, bool justReconnected,
+        DateTimeOffset? lastScan, bool manual)
+    {
+        if (!connected)
+        {
+            return false;
+        }
+
+        if (lastScan is not DateTimeOffset last || justReconnected)
+        {
+            return true;
+        }
+
+        TimeSpan since = now - last;
+        return since >= AdvertisementInterval || (manual && since >= MinAttemptGap);
+    }
+
     public static bool ShouldReadHid(in HidPollInput input)
     {
         if (!input.Connected)

@@ -7,7 +7,20 @@ internal enum BatterySource
 
     /// <summary>Standard HID battery usage read from the device.</summary>
     Hid,
+
+    /// <summary>Bluetooth LE advertisements the device broadcasts on its own (AirPods).</summary>
+    AppleBle,
 }
+
+/// <summary>Per-part details for earbuds; the case value may be older than the buds (see CaseReadAt).</summary>
+internal sealed record BudsDetail(
+    int? Left,
+    int? Right,
+    int? Case,
+    bool ChargingLeft,
+    bool ChargingRight,
+    bool ChargingCase,
+    DateTimeOffset? CaseReadAt);
 
 internal enum BatteryLevel
 {
@@ -25,7 +38,8 @@ internal sealed record DeviceView(
     BatterySource? Source,
     DateTimeOffset? ReadAt,
     bool Connected,
-    DeviceKind Kind = DeviceKind.Other)
+    DeviceKind Kind = DeviceKind.Other,
+    BudsDetail? Buds = null)
 {
     public BatteryLevel Level(int lowPercent, int criticalPercent) => Percent switch
     {

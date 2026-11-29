@@ -13,6 +13,7 @@ internal static class Strings
     public const string AppName = "DeviceBatteryTray";
     public const string SourceWindows = "Windows";
     public const string SourceHid = "HID";
+    public const string SourceBle = "Bluetooth LE";
 
     internal static readonly ResourceManager Resources = new("DeviceBatteryTray.Ui.Strings", typeof(Strings).Assembly);
 
@@ -34,6 +35,9 @@ internal static class Strings
     public static string KindAuto => Get(nameof(KindAuto));
     public static string Language => Get(nameof(Language));
     public static string LanguageAuto => Get(nameof(LanguageAuto));
+    public static string BudLeft => Get(nameof(BudLeft));
+    public static string BudRight => Get(nameof(BudRight));
+    public static string BudCase => Get(nameof(BudCase));
 
     public static string LogFile(string path) => string.Format(Culture, Get(nameof(LogFile)), path);
 

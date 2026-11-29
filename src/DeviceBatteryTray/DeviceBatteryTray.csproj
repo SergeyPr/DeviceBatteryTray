@@ -2,7 +2,10 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The Windows 10 2004 SDK projection gives access to the WinRT Bluetooth LE advertisement watcher (AirPods).
+         The version of the projection pack is pinned so builds do not pick up a new one silently. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,12 +13,13 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>DeviceBatteryTray</Product>
     <Copyright>Copyright (c) 2026 Kanstantsin Pavaliayeu. MIT License.</Copyright>
     <Description>Shows battery levels of wireless devices as tray icons. No network access.</Description>
   </PropertyGroup>
 
-  <!-- Deliberately no PackageReference: the app uses only the .NET base library, Windows Forms and Win32. -->
+  <!-- Deliberately no PackageReference: the app uses only the .NET base library, Windows Forms, Win32 and the
+       Microsoft Windows SDK projection that comes with the target framework above. -->
 
 </Project>

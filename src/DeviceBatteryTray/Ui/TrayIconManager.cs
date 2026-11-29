@@ -120,9 +120,20 @@ internal sealed class TrayIconManager : IDisposable
     {
         string level = device.Percent is int p ? p.ToString(CultureInfo.InvariantCulture) + "%" : Strings.NoData;
         string line = $"{device.Name}: {level}";
+        if (device.Buds is BudsDetail buds)
+        {
+            line += "\n" + BudsLine(buds, device.ReadAt);
+        }
+
         if (device.Source is BatterySource source && device.ReadAt is DateTimeOffset at)
         {
-            line += $"\n{(source == BatterySource.Hid ? Strings.SourceHid : Strings.SourceWindows)}, {at:HH:mm}";
+            string name = source switch
+            {
+                BatterySource.Hid => Strings.SourceHid,
+                BatterySource.AppleBle => Strings.SourceBle,
+                _ => Strings.SourceWindows,
+            };
+            line += $"\n{name}, {at:HH:mm}";
         }
 
         if (!device.Connected)
@@ -131,5 +142,26 @@ internal sealed class TrayIconManager : IDisposable
         }
 
         return line;
+    }
+
+    /// <summary>E.g. "Left 90%, Right 90%, Case 60% (14:05)"; the time is shown when the case value is older.</summary>
+    internal static string BudsLine(BudsDetail buds, DateTimeOffset? readAt)
+    {
+        static string Part(string label, int? percent) =>
+            $"{label} {(percent is int p ? p.ToString(CultureInfo.InvariantCulture) + "%" : "?")}";
+
+        var parts = new List<string> { Part(Strings.BudLeft, buds.Left), Part(Strings.BudRight, buds.Right) };
+        if (buds.Case is not null)
+        {
+            string part = Part(Strings.BudCase, buds.Case);
+            if (buds.CaseReadAt is DateTimeOffset caseAt && readAt is DateTimeOffset at && at - caseAt >= TimeSpan.FromMinutes(1))
+            {
+                part += $" ({caseAt:HH:mm})";
+            }
+
+            parts.Add(part);
+        }
+
+        return string.Join(", ", parts);
     }
 }

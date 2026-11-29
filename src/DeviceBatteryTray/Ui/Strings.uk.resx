@@ -26,4 +26,7 @@
   <data name="KindOther" xml:space="preserve"><value>Інше</value></data>
   <data name="Language" xml:space="preserve"><value>Мова</value></data>
   <data name="LanguageAuto" xml:space="preserve"><value>Мова системи</value></data>
+  <data name="BudLeft" xml:space="preserve"><value>Лівий</value></data>
+  <data name="BudRight" xml:space="preserve"><value>Правий</value></data>
+  <data name="BudCase" xml:space="preserve"><value>Кейс</value></data>
 </root>
