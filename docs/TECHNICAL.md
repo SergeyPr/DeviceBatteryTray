@@ -99,6 +99,8 @@ or a format placeholder is lost.
   updates as pull requests.
 - Every job gets the minimum permissions it needs; only the release jobs can write.
 - The SDK version is pinned in `global.json`, so CI and local builds use the same compiler.
+- C# style: `.editorconfig` sets 4-space indentation and a 120-character line guide for editors;
+  the build does not enforce the line length, and older lines longer than that are wrapped when touched.
 - To release: change `<Version>` in `src/DeviceBatteryTray/DeviceBatteryTray.csproj` in a commit
   (semantic versioning: patch for fixes, minor for new features, major for incompatible changes),
   wait for CI on `main`, then run Release with the same version. Any other version is refused, so a

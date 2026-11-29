@@ -1,0 +1,9 @@
+# Editor settings for this repository (https://editorconfig.org).
+# Line endings are set by .gitattributes; YAML rules live in .yamllint.
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+# A guide for editors (shown as a ruler or used by formatters); the build does not enforce it.
+max_line_length = 120
