@@ -29,4 +29,8 @@
   <data name="BudLeft" xml:space="preserve"><value>Левы</value></data>
   <data name="BudRight" xml:space="preserve"><value>Правы</value></data>
   <data name="BudCase" xml:space="preserve"><value>Кейс</value></data>
+  <data name="AllowBatteryRequests" xml:space="preserve"><value>Дазволіць запыты зараду</value></data>
+  <data name="NeedsPermission" xml:space="preserve"><value>патрэбны дазвол</value></data>
+  <data name="PermissionHint" xml:space="preserve"><value>Дазвольце запыты зараду ў меню прылады</value></data>
+  <data name="Charging" xml:space="preserve"><value>зараджаецца</value></data>
 </root>

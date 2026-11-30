@@ -29,4 +29,8 @@
   <data name="BudLeft" xml:space="preserve"><value>Gauche</value></data>
   <data name="BudRight" xml:space="preserve"><value>Droit</value></data>
   <data name="BudCase" xml:space="preserve"><value>Boîtier</value></data>
+  <data name="AllowBatteryRequests" xml:space="preserve"><value>Autoriser les requêtes de batterie</value></data>
+  <data name="NeedsPermission" xml:space="preserve"><value>autorisation requise</value></data>
+  <data name="PermissionHint" xml:space="preserve"><value>Autorisez les requêtes de batterie dans le menu de l'appareil</value></data>
+  <data name="Charging" xml:space="preserve"><value>en charge</value></data>
 </root>

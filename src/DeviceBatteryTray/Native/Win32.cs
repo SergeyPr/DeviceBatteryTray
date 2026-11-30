@@ -21,6 +21,7 @@ internal struct HidpCaps
     [FieldOffset(6)] public ushort OutputReportByteLength;
     [FieldOffset(8)] public ushort FeatureReportByteLength;
     [FieldOffset(48)] public ushort NumberInputValueCaps;
+    [FieldOffset(54)] public ushort NumberOutputValueCaps;
     [FieldOffset(60)] public ushort NumberFeatureValueCaps;
 }
 
@@ -155,6 +156,11 @@ internal static class Win32
     // kernel32
     public const uint FILE_SHARE_READ_WRITE = 0x3;
     public const uint OPEN_EXISTING = 3;
+
+    // Only SwitchProSource opens a device for reading and writing (see DeviceWriteGuardTests).
+    public const uint GENERIC_READ = 0x80000000;
+    public const uint GENERIC_WRITE = 0x40000000;
+    public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern SafeFileHandle CreateFileW(string fileName, uint desiredAccess, uint shareMode,

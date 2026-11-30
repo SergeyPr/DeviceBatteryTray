@@ -29,4 +29,8 @@
   <data name="BudLeft" xml:space="preserve"><value>Левый</value></data>
   <data name="BudRight" xml:space="preserve"><value>Правый</value></data>
   <data name="BudCase" xml:space="preserve"><value>Кейс</value></data>
+  <data name="AllowBatteryRequests" xml:space="preserve"><value>Разрешить запросы заряда</value></data>
+  <data name="NeedsPermission" xml:space="preserve"><value>нужно разрешение</value></data>
+  <data name="PermissionHint" xml:space="preserve"><value>Разрешите запросы заряда в меню устройства</value></data>
+  <data name="Charging" xml:space="preserve"><value>заряжается</value></data>
 </root>

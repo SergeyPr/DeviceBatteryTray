@@ -10,6 +10,9 @@ internal enum BatterySource
 
     /// <summary>Bluetooth LE advertisements the device broadcasts on its own (AirPods).</summary>
     AppleBle,
+
+    /// <summary>Reply to the Switch Pro device-info request, sent only with the user's permission.</summary>
+    SwitchPro,
 }
 
 /// <summary>Per-part details for earbuds; the case value may be older than the buds (see CaseReadAt).</summary>
@@ -30,7 +33,11 @@ internal enum BatteryLevel
     Critical,
 }
 
-/// <summary>What the UI shows for one physical device.</summary>
+/// <summary>
+/// What the UI shows for one physical device. <paramref name="NeedsPermission"/> marks a device whose level can
+/// only be requested (Switch Pro controllers); <paramref name="AwaitingPermission"/> means the user has not
+/// allowed those requests, so the device is shown greyed out without a level.
+/// </summary>
 internal sealed record DeviceView(
     string Key,
     string Name,
@@ -39,7 +46,10 @@ internal sealed record DeviceView(
     DateTimeOffset? ReadAt,
     bool Connected,
     DeviceKind Kind = DeviceKind.Other,
-    BudsDetail? Buds = null)
+    BudsDetail? Buds = null,
+    bool Charging = false,
+    bool NeedsPermission = false,
+    bool AwaitingPermission = false)
 {
     public BatteryLevel Level(int lowPercent, int criticalPercent) => Percent switch
     {

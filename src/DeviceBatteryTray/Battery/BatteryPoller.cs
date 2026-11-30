@@ -24,34 +24,44 @@ internal sealed class BatteryPoller
         public DateTimeOffset? LastAdvertisementScan;
         public DateTimeOffset? LastAppleSuccess;
         public BudsDetail? Buds;
+        public bool HasSwitchPro;
+        public bool Charging;
+        public DateTimeOffset? LastSwitchProAttempt;
+        public DateTimeOffset? LastSwitchProSuccess;
     }
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private IReadOnlyList<HidBatteryEndpoint> _endpoints = [];
+    private IReadOnlyList<SwitchProEndpoint> _switchPro = [];
     private volatile bool _rediscover = true;
 
     /// <summary>Called when Windows reports a device change; HID collections are rescanned on the next poll.</summary>
     public void MarkDevicesChanged() => _rediscover = true;
 
-    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval)
+    /// <param name="switchProAllowed">The user's permission to send the Switch Pro device-info request.</param>
+    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval, bool switchProAllowed)
     {
         DateTimeOffset now = DateTimeOffset.Now;
         DeviceTopology topology = DeviceTopology.Capture();
 
-        bool hidDeviceWithoutEndpoint = _states.Any(s =>
-            s.Value.HasHid && topology.Containers.TryGetValue(s.Key, out ContainerInfo? c) && c.Connected &&
-            !_endpoints.Any(e => e.ContainerKey == s.Key));
-        if (_rediscover || hidDeviceWithoutEndpoint)
+        bool deviceWithoutEndpoint = _states.Any(s =>
+            topology.Containers.TryGetValue(s.Key, out ContainerInfo? c) && c.Connected &&
+            ((s.Value.HasHid && !_endpoints.Any(e => e.ContainerKey == s.Key)) ||
+             (s.Value.HasSwitchPro && !_switchPro.Any(e => e.ContainerKey == s.Key))));
+        if (_rediscover || deviceWithoutEndpoint)
         {
             _rediscover = false;
             _endpoints = HidBatterySource.Discover(topology);
+            _switchPro = SwitchProSource.Discover(topology);
         }
 
         var keys = new HashSet<string>(topology.WindowsBattery.Keys, StringComparer.Ordinal);
         keys.UnionWith(_endpoints.Select(e => e.ContainerKey));
+        keys.UnionWith(_switchPro.Select(e => e.ContainerKey));
         keys.UnionWith(topology.AppleModels.Keys.Where(topology.Containers.ContainsKey));
         // A sleeping device may drop its HID collections; keep showing it while Windows still knows it.
-        keys.UnionWith(_states.Where(s => (s.Value.HasHid || s.Value.HasAppleBle) && topology.Containers.ContainsKey(s.Key))
+        keys.UnionWith(_states.Where(s => (s.Value.HasHid || s.Value.HasAppleBle || s.Value.HasSwitchPro) &&
+                                          topology.Containers.ContainsKey(s.Key))
             .Select(s => s.Key));
 
         IReadOnlyDictionary<ushort, AppleBudsReading> advertised = ScanAdvertisementsIfDue(topology, now, manual);
@@ -81,10 +91,11 @@ internal sealed class BatteryPoller
             List<HidBatteryEndpoint> endpoints = _endpoints.Where(e => e.ContainerKey == key).ToList();
             state.HasHid |= endpoints.Count > 0;
 
-            // Windows' own value is cached by the Bluetooth stack: reading it costs the device nothing.
-            // For devices with a HID battery usage, the HID value wins once it has been read.
-            if (topology.WindowsBattery.TryGetValue(key, out int windowsPercent) && state.LastHidSuccess is null &&
-                state.LastAppleSuccess is null)
+            // Windows' own value is cached by the Bluetooth stack: reading it costs the device nothing, so when
+            // Windows has one it is used and no HID request is sent. Some devices declare a HID battery field but
+            // never fill it (8BitDo Ultimate 2C Wireless over Bluetooth always reports 0 there).
+            bool windowsHasLevel = topology.WindowsBattery.TryGetValue(key, out int windowsPercent);
+            if (windowsHasLevel && state.LastAppleSuccess is null)
             {
                 state.Percent = windowsPercent;
                 state.Source = BatterySource.Windows;
@@ -118,7 +129,16 @@ internal sealed class BatteryPoller
                 }
             }
 
-            if (endpoints.Count == 0)
+            List<SwitchProEndpoint> controllers = _switchPro.Where(e => e.ContainerKey == key).ToList();
+            state.HasSwitchPro |= controllers.Count > 0;
+            if (state.HasSwitchPro)
+            {
+                var switchProInput = new HidPollInput(now, connected, justReconnected, state.LastSwitchProSuccess,
+                    state.LastSwitchProAttempt, interval, sinceInput, manual);
+                ReadSwitchProIfAllowed(state, controllers, switchProAllowed, switchProInput);
+            }
+
+            if (endpoints.Count == 0 || windowsHasLevel)
             {
                 continue;
             }
@@ -154,12 +174,14 @@ internal sealed class BatteryPoller
 
         List<DeviceView> views = _states
             .Select(s => new DeviceView(s.Key, s.Value.Name, s.Value.Percent, s.Value.Source, s.Value.ReadAt, s.Value.Connected,
-                s.Value.Kind, s.Value.Buds))
+                s.Value.Kind, s.Value.Buds, s.Value.Charging,
+                NeedsPermission: s.Value.HasSwitchPro, AwaitingPermission: s.Value.HasSwitchPro && !switchProAllowed))
             .OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
         string summary = string.Join("; ", views.Select(v =>
-            $"{v.Name} [{v.Kind}] {(v.Percent is int p ? p + "%" : "?")} {v.Source?.ToString() ?? "-"}{(v.Connected ? "" : " disconnected")}"));
+            $"{v.Name} [{v.Kind}] {(v.Percent is int p ? p + "%" : "?")} {v.Source?.ToString() ?? "-"}" +
+            $"{(v.Connected ? "" : " disconnected")}{(v.AwaitingPermission ? " awaiting permission" : "")}"));
         if (summary != _lastSummary)
         {
             _lastSummary = summary;
@@ -195,6 +217,60 @@ internal sealed class BatteryPoller
 
         ushort[] models = _scannedKeys.Select(k => topology.AppleModels[k]).Distinct().ToArray();
         return AppleBleSource.Scan(models);
+    }
+
+    /// <summary>
+    /// Without the user's permission nothing is sent and no level is shown (a value read before the permission
+    /// was withdrawn is dropped). With it, the request follows the same rules as a HID request.
+    /// </summary>
+    private static void ReadSwitchProIfAllowed(State state, List<SwitchProEndpoint> controllers, bool allowed,
+        in HidPollInput input)
+    {
+        if (!allowed)
+        {
+            if (state.Source == BatterySource.SwitchPro)
+            {
+                state.Percent = null;
+                state.Source = null;
+                state.ReadAt = null;
+                state.Charging = false;
+            }
+
+            // Forget both times: a later permission reads at once instead of looking like a retry after a failure.
+            state.LastSwitchProSuccess = null;
+            state.LastSwitchProAttempt = null;
+            return;
+        }
+
+        if (controllers.Count == 0 || !PollPolicy.ShouldReadHid(input))
+        {
+            return;
+        }
+
+        state.LastSwitchProAttempt = input.Now;
+        SwitchProReading? reading = null;
+        foreach (SwitchProEndpoint controller in controllers)
+        {
+            reading = SwitchProSource.Read(controller);
+            if (reading is not null)
+            {
+                break;
+            }
+        }
+
+        string result = reading is SwitchProReading r
+            ? $"level {r.Level}/8 ({r.Percent}%){(r.Charging ? ", charging" : "")}"
+            : "no valid reply";
+        Log.Write($"Switch Pro read {state.Name}: {result}" +
+                  (input.JustReconnected ? " (after reconnect)" : input.Manual ? " (manual)" : ""));
+        if (reading is SwitchProReading ok)
+        {
+            state.Percent = ok.Percent;
+            state.Charging = ok.Charging;
+            state.Source = BatterySource.SwitchPro;
+            state.ReadAt = input.Now;
+            state.LastSwitchProSuccess = input.Now;
+        }
     }
 
     private static string Show(int? percent) => percent is int p ? p + "%" : "?";

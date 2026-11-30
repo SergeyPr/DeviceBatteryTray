@@ -43,7 +43,9 @@ internal sealed class TrayIconManager : IDisposable
             BatteryLevel level = device.Level(settings.LowPercent, settings.CriticalPercent);
             DeviceKind kind = KindFor(device, settings);
             string tip = Tooltip(device);
-            string signature = $"{level}|{device.Connected}|{size}|{tip}|{kind}|{light}";
+            // A controller waiting for the user's permission is drawn faded, like a sleeping device.
+            bool active = device.Connected && !device.AwaitingPermission;
+            string signature = $"{level}|{active}|{size}|{tip}|{kind}|{light}";
             if (_shown.TryGetValue(device.Key, out string? previous) && previous == signature)
             {
                 continue;
@@ -55,7 +57,7 @@ internal sealed class TrayIconManager : IDisposable
                 _icons[device.Key] = icon;
             }
 
-            icon.Update(IconRenderer.Render(kind, level, device.Connected, light, size), tip);
+            icon.Update(IconRenderer.Render(kind, level, active, light, size), tip);
             _shown[device.Key] = signature;
         }
 
@@ -118,7 +120,18 @@ internal sealed class TrayIconManager : IDisposable
 
     internal static string Tooltip(DeviceView device)
     {
+        if (device.AwaitingPermission)
+        {
+            return $"{device.Name}: {Strings.NeedsPermission}\n{Strings.PermissionHint}" +
+                   (device.Connected ? "" : "\n" + Strings.NotConnected);
+        }
+
         string level = device.Percent is int p ? p.ToString(CultureInfo.InvariantCulture) + "%" : Strings.NoData;
+        if (device.Charging && device.Percent is not null)
+        {
+            level += ", " + Strings.Charging;
+        }
+
         string line = $"{device.Name}: {level}";
         if (device.Buds is BudsDetail buds)
         {
@@ -131,6 +144,7 @@ internal sealed class TrayIconManager : IDisposable
             {
                 BatterySource.Hid => Strings.SourceHid,
                 BatterySource.AppleBle => Strings.SourceBle,
+                BatterySource.SwitchPro => Strings.SourceSwitchPro,
                 _ => Strings.SourceWindows,
             };
             line += $"\n{name}, {at:HH:mm}";

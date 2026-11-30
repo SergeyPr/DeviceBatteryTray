@@ -31,7 +31,7 @@ time from the menu: **Language**.
 4. Windows 11 hides new tray icons at first. Turn them on in
    **Settings > Personalization > Taskbar > Other system tray icons**.
 5. Click any icon for the menu: refresh, choose which devices to show, change an icon type,
-   start with Windows, language.
+   allow battery requests for a Switch Pro controller, start with Windows, language.
 
 Prefer to build it yourself? Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and run:
 
@@ -45,8 +45,32 @@ dotnet publish src/DeviceBatteryTray/DeviceBatteryTray.csproj -c Release -r win-
 - Devices that report their battery through the standard HID battery field, for example the
   Keychron K2 over Bluetooth.
 - AirPods: the app listens to the status the earbuds broadcast on their own (left, right, case).
+- Game controllers that connect over Bluetooth as a Nintendo Switch Pro Controller, for example the
+  8BitDo Ultimate 2C Bluetooth, **only after you allow it** (below).
 
-Devices that need a vendor-specific protocol are not supported yet.
+Other devices that need a vendor-specific protocol are not supported yet.
+
+### Switch Pro controllers: your permission is required
+
+These controllers report their battery only when asked. Asking means sending the controller a
+request, which the app otherwise never does for any device. So such a controller first appears
+greyed out, without a level, and its menu gets the item **Allow battery requests**.
+
+**By turning on "Allow battery requests" you give your consent to these requests and accept the
+risk that comes with them.** The app is provided without warranty (see the [licence](LICENSE)).
+
+What you allow:
+
+- The permission covers every controller of this type, now and later, until you turn it off from
+  the menu of any such controller. It is kept in the app's settings across restarts.
+- The app sends one fixed read-only request (the controller's "device info", without vibration) and
+  only to a device that connects over Bluetooth as a Pro Controller (`057E:2009`) and whose HID
+  description matches one exactly. No other device ever receives it.
+- At most once per 30 minutes (the app's poll interval), and only while the controller is on and
+  you are using the computer, or right after the controller connects.
+- The controller reports five levels, shown as 100, 75, 50, 15 and 5 %, and whether it is charging.
+
+Details: [docs/TECHNICAL.md](docs/TECHNICAL.md#switch-pro-controllers).
 
 ### Tested devices
 
@@ -56,9 +80,11 @@ Devices that need a vendor-specific protocol are not supported yet.
 | JLab JBuds Party | Bluetooth | speaker level (from Windows) |
 | Sennheiser Accentum Wireless | Bluetooth | headphones level (from Windows) |
 | Apple AirPods 4 | Bluetooth | lower of the two buds; each bud and the case in the tooltip |
+| 8BitDo Ultimate 2C Bluetooth | Bluetooth (as a Switch Pro Controller) | controller level in five steps and charging, after you allow battery requests |
+| 8BitDo Ultimate 2C Wireless | Bluetooth mode | controller level (from Windows); set the icon type to Gamepad in its menu |
 
-Known not to work: 8BitDo Ultimate 2C with its 2.4 GHz receiver (the receiver does not report the
-controller's battery to Windows).
+Known not to work: 8BitDo Ultimate 2C Wireless with its 2.4 GHz receiver (the receiver does not
+report the controller's battery to Windows).
 
 ## For developers
 

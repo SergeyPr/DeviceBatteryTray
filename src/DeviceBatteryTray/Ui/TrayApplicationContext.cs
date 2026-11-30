@@ -28,6 +28,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private bool _polling;
     private bool _hasPolled;
     private bool _pendingManual;
+    private bool _pendingPermissionChange; // permission toggled during a poll: poll again so the icons follow at once
+    private bool _lastSwitchProAllowed;
 
     public TrayApplicationContext()
     {
@@ -82,14 +84,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_polling)
         {
             _pendingManual |= manual;
+            _pendingPermissionChange |= _settings.SwitchProRequests != _lastSwitchProAllowed;
             return;
         }
+
+        _lastSwitchProAllowed = _settings.SwitchProRequests;
 
         _polling = true;
         try
         {
             TimeSpan interval = TimeSpan.FromMinutes(_settings.PollMinutes);
-            _devices = await Task.Run(() => _poller.Poll(manual, interval));
+            bool switchProAllowed = _settings.SwitchProRequests;
+            _devices = await Task.Run(() => _poller.Poll(manual, interval, switchProAllowed));
             _hasPolled = true;
             _tray.Sync(_devices, _settings);
 
@@ -110,10 +116,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _polling = false;
         }
 
-        if (_pendingManual)
+        if (_pendingManual || _pendingPermissionChange)
         {
+            bool manualAgain = _pendingManual;
             _pendingManual = false;
-            await PollAsync(manual: true);
+            _pendingPermissionChange = false;
+            await PollAsync(manualAgain);
         }
     }
 
@@ -175,9 +183,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private ToolStripMenuItem DeviceMenu(DeviceView device)
     {
-        string level = device.Percent is int p ? p + "%" : Strings.NoData;
+        string level = device.AwaitingPermission ? Strings.NeedsPermission
+            : device.Percent is int p ? p + "%"
+            : Strings.NoData;
         string key = device.Key;
         var menu = new ToolStripMenuItem($"{device.Name} — {level}");
+
+        // Shown only for a detected controller that passed the identity checks; one permission for all of them.
+        if (device.NeedsPermission)
+        {
+            var allow = new ToolStripMenuItem(Strings.AllowBatteryRequests) { Checked = _settings.SwitchProRequests };
+            allow.Click += (_, _) => ToggleSwitchProRequests();
+            menu.DropDownItems.Add(allow);
+            menu.DropDownItems.Add(new ToolStripSeparator());
+        }
 
         var show = new ToolStripMenuItem(Strings.ShowIcon) { Checked = !_settings.HiddenDevices.Contains(key) };
         show.Click += (_, _) => ToggleHidden(key);
@@ -245,6 +264,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _store.Save(_settings);
         _tray.Sync(_devices, _settings);
+    }
+
+    /// <summary>Turning it on is the user's consent (see README); the first request is sent right away.</summary>
+    private void ToggleSwitchProRequests()
+    {
+        _settings.SwitchProRequests = !_settings.SwitchProRequests;
+        _store.Save(_settings);
+        Log.Write($"Switch Pro battery requests {(_settings.SwitchProRequests ? "allowed" : "withdrawn")} by the user");
+        _ = PollAsync(manual: _settings.SwitchProRequests);
     }
 
     private void ToggleHidden(string key)

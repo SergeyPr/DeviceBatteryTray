@@ -18,6 +18,12 @@ internal sealed class AppSettings
     public bool LowBatteryNotifications { get; set; } = true;
     public List<string> HiddenDevices { get; set; } = [];
 
+    /// <summary>
+    /// The user's permission (menu "Allow battery requests") to send the Switch Pro device-info request to every
+    /// controller that passes the identity checks. Off by default; turning it on is the user's consent.
+    /// </summary>
+    public bool SwitchProRequests { get; set; }
+
     /// <summary>Clamps values from a hand-edited or damaged file into safe ranges.</summary>
     public AppSettings Normalize()
     {
