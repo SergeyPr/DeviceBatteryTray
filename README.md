@@ -3,6 +3,9 @@
 **Battery levels of your wireless keyboard, mouse, headphones, speakers and game controllers, right in the
 Windows taskbar.**
 
+A free, open-source Bluetooth battery level tray app for Windows 11 and 10: a headphones, mouse and keyboard
+battery indicator in the taskbar that also shows AirPods battery and game controller battery on Windows.
+
 ![Tray icons on a dark and a light taskbar](docs/icons.png)
 
 ## Features
@@ -34,11 +37,25 @@ dotnet publish src/DeviceBatteryTray/DeviceBatteryTray.csproj -c Release -r win-
 
 ## Supported devices
 
-- Bluetooth devices whose level Windows shows in **Settings > Bluetooth & devices**.
-- Devices with the standard HID battery field, e.g. the Keychron K2.
+The app needs no per-model support. A device of any brand works if it reports its battery in one of these
+standard ways:
+
+- **Bluetooth LE Battery Service** (GATT `0x180F`), found in many Bluetooth mice and keyboards.
+- **Headset battery indicator** of the Hands-Free Profile (HFP), found in many headphones, headsets and
+  speakers with a microphone.
+- **Standard HID battery field** (usage `0x06:0x20` or `0x85:0x65`), e.g. in the Keychron K2. The app reads
+  it even when Windows shows no level.
+
+**Quick check:** Windows shows the first two in **Settings > Bluetooth & devices**. If you see a
+percentage next to your device there, the app can show it too.
+
+Two more kinds of devices work in their own way:
+
 - AirPods: the app listens to the status the earbuds broadcast anyway.
 - Controllers that connect over Bluetooth as a Nintendo Switch Pro Controller, **after you allow it**
   (below).
+
+### Tested devices
 
 | Tested device | Connection | Shown |
 |---|---|---|
@@ -50,7 +67,22 @@ dotnet publish src/DeviceBatteryTray/DeviceBatteryTray.csproj -c Release -r win-
 | 8BitDo Ultimate 2C Wireless | Bluetooth mode | level (Windows); set its icon type to Gamepad |
 
 Not supported: the 8BitDo Ultimate 2C Wireless through its 2.4 GHz receiver, which does not pass the
-battery level on.
+battery level on. Other USB receivers may not pass it on either, or only to the maker's own app.
+
+### Expected to work, not tested
+
+**Not tested with this app:** the linked sources only indicate a battery report it can read. Use Bluetooth,
+not a USB receiver; firmware, Windows version and connection mode can change the result.
+
+| Type | Models | Basis |
+|---|---|---|
+| Mice | Microsoft [Bluetooth Mouse](https://support.microsoft.com/en-us/surface/accessories/use-microsoft-bluetooth-mouse), [Surface Mouse](https://support.microsoft.com/en-gb/surface/accessories/use-surface-mouse), Surface [Arc](https://support.microsoft.com/en-us/surface/accessories/use-surface-arc-mouse), [Mobile](https://support.microsoft.com/en-us/surface/accessories/set-up-surface-mobile-mouse) and [Precision](https://support.microsoft.com/en-us/surface/accessories/use-surface-precision-mouse) Mouse; Logitech [MX Master 3S](https://hub.sync.logitech.com/mx-master-3s/post/how-do-i-check-the-battery-level-on-my-mice-and-keyboard-WkcnD9dnohFqEyM) | Windows shows the level |
+| Keyboards | [Keychron V6 Max](https://pmortensen.eu/world2/2024/11/04/the-battery-state-of-a-keychron-qmk-based-keyboard-can-be-displayed-in-the-operating-system/) | Battery Service, observed on Linux |
+| Keyboards | Wireless keyboards with [ZMK firmware](https://zmk.dev/docs/features/battery) and a battery sensor | Level sent over Bluetooth; Windows may show an old value; split keyboards send one half by default |
+| Headphones | Sony [WH-1000XM6](https://helpguide.sony.net/mdr/2984/v1/en/contents/TP1001856820.html), [WH-CH720N](https://helpguide.sony.net/mdr/2966/v1/en/contents/TP1000776818.html), [WH-CH520](https://helpguide.sony.net/mdr/2958/v1/en/contents/TP1000776818.html), [ULT WEAR](https://helpguide.sony.net/mdr/2981/v1/en/contents/TP1001293751.html) | HFP battery, shown on phones |
+| Earbuds | Sony [WF-1000XM5](https://helpguide.sony.net/mdr/2963/v1/en/contents/TP1000781966.html), [WF-C710N](https://helpguide.sony.net/mdr/2986/v1/en/contents/TP1001827923.html) | HFP battery, shown on phones |
+| Speakers | Sony [SRS-XG300](https://helpguide.sony.net/speaker/srs-xg300/v1/en/contents/TP1000669896.html), [SRS-XE200](https://helpguide.sony.net/speaker/srs-xe200/v1/en/contents/TP1000612940.html) | HFP battery, shown on phones |
+| Controllers | Nintendo Switch Pro Controller (original, not for Switch 2), after you allow it | The tested 8BitDo Ultimate 2C Bluetooth connects as this controller |
 
 ### Switch Pro controllers need your permission
 
@@ -68,6 +100,17 @@ with them.** The app is provided without warranty (see the [licence](LICENSE)).
 - The level comes in five steps, shown as 100, 75, 50, 15 and 5 %, plus whether it is charging.
 
 Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers).
+
+## Planned
+
+- **Xbox Wireless Controller** battery through the official Windows API `Windows.Gaming.Input`: read-only,
+  nothing is sent to the controller.
+
+## Testers wanted
+
+Does your device work, or not? The author is grateful for either answer.
+[Open an issue](../../issues) with the device model, connection type, Windows version, whether Windows
+Settings shows a level, and what the app shows. Issues are public, so leave out personal details.
 
 ## For developers
 
