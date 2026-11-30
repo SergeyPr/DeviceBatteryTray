@@ -10,6 +10,8 @@
 # The released exe is exactly the one Build tested and attested; it is not built again.
 # Build keeps it for 90 days, so an older build has to be rebuilt (push to main) before release.
 name: Release
+# The run list shows which build tag was released; the version appears in the run summary.
+run-name: Release from ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -91,6 +93,18 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "releasing $BUILD_TAG as $VERSION from Build run $RUN_ID"
 
+          # Shown on the run page under the job graph.
+          {
+            echo "### DeviceBatteryTray $VERSION"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Version | \`$VERSION\` (release tag \`v$VERSION\`) |"
+            echo "| Build tag | \`$BUILD_TAG\` |"
+            echo "| Commit | \`${SHA:0:7}\` |"
+            echo "| Build run | [$RUN_ID](https://github.com/$REPO/actions/runs/$RUN_ID) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish ${{ needs.check.outputs.version }}
     needs: check
@@ -150,3 +164,9 @@ jobs:
           EOF
           gh release create "$TAG" release/DeviceBatteryTray.exe release/SHA256SUMS.txt \
             --repo "$REPO" --title "DeviceBatteryTray $VERSION" --notes-file notes.md --verify-tag
+          {
+            echo "### Released"
+            echo
+            echo "[DeviceBatteryTray $VERSION](https://github.com/$REPO/releases/tag/$TAG) from build \`$BUILD_TAG\`."
+            echo "SHA-256 of the exe: \`$HASH\`"
+          } >> "$GITHUB_STEP_SUMMARY"

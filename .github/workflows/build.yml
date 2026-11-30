@@ -90,6 +90,26 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "build tag: $TAG"
 
+      # Shown on the run page under the job graph.
+      - name: Summary
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          $tag = if ($env:TAG) { "``$env:TAG`` (planned: created when all jobs pass)" }
+                 else { "none (pull request build)" }
+          @(
+            "### DeviceBatteryTray $env:VERSION"
+            ""
+            "| | |"
+            "|---|---|"
+            "| Version | ``$env:VERSION`` |"
+            "| Build tag | $tag |"
+            "| Commit | ``$($env:SHA.Substring(0, 7))`` |"
+          ) -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
       - name: Test
         shell: pwsh
         run: dotnet test DeviceBatteryTray.slnx -c Release
@@ -181,3 +201,9 @@ jobs:
             -f type=commit --jq '.sha')
           gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$OBJECT" >/dev/null
           echo "tagged $SHA as $TAG (version $VERSION)"
+          {
+            echo "### Build tag created"
+            echo
+            echo "Tag [\`$TAG\`](https://github.com/$REPO/tree/$TAG) carries version \`$VERSION\`."
+            echo "Release it: Actions > Release > Run workflow > Use workflow from > Tags > \`$TAG\`."
+          } >> "$GITHUB_STEP_SUMMARY"
