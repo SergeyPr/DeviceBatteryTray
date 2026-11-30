@@ -19,6 +19,12 @@
     <Description>Shows battery levels of wireless devices as tray icons. No network access.</Description>
   </PropertyGroup>
 
+  <!-- Build tag (e.g. 2026.11.30_01) passed by the Build workflow on main with -p:BuildTag=...; shown in the menu.
+       Local and pull request builds have none and show the commit instead. -->
+  <ItemGroup Condition="'$(BuildTag)' != ''">
+    <AssemblyMetadata Include="BuildTag" Value="$(BuildTag)" />
+  </ItemGroup>
+
   <!-- Deliberately no PackageReference: the app uses only the .NET base library, Windows Forms, Win32 and the
        Microsoft Windows SDK projection that comes with the target framework above. -->
 

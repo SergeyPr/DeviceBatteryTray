@@ -1,5 +1,5 @@
-# Keeps the pinned action commits, the test packages and the CI yamllint up to date through pull requests,
-# so every update is reviewed and goes through CI before it is used.
+# Keeps the pinned action commits, the test packages and the yamllint of the Build workflow up to date through
+# pull requests, so every update is reviewed and goes through Build before it is used.
 version: 2
 updates:
   - package-ecosystem: github-actions

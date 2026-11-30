@@ -138,19 +138,30 @@ or a format placeholder is lost.
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | push to `main`, pull requests | builds, runs all tests, keeps the exe as a 14-day artifact; lints all YAML with `yamllint` (rules in `.yamllint`: invalid YAML and duplicate keys fail, style findings are warnings only; the tool is pinned by hash in `.github/yamllint/requirements.txt`) |
-| `release.yml` | **Actions > Release > Run workflow**, enter the version from `<Version>` in `DeviceBatteryTray.csproj` | checks the version (format, equal to the project version, tag not taken) and that CI passed on `main`, creates tag `vX.Y.Z`, builds and tests that tag, checks the exe carries `X.Y.Z+<commit>`, writes `SHA256SUMS.txt`, creates a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), publishes the GitHub release |
+| `build.yml` (Build) | push to `main`, pull requests | lints all YAML with `yamllint` (rules in `.yamllint`: invalid YAML and duplicate keys fail, style findings are warnings only; the tool is pinned by hash in `.github/yamllint/requirements.txt`); builds, runs all tests, checks the exe carries `X.Y.Z+<commit>`, writes `SHA256SUMS.txt`. On `main` also: a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), the exe kept as a 90-day artifact, and a **build tag** (below). Pull requests: no tag, 14-day artifact |
+| `release.yml` (Release) | **Actions > Release > Run workflow > Use workflow from > Tags**, pick a build tag; nothing to type | checks the tag, its commit (on `main`), its Build run and that `vX.Y.Z` is free; downloads that run's exe, verifies its checksum and attestation, creates tag `vX.Y.Z` on the same commit and publishes the GitHub release with that exe |
+
+**Build tags.** Every successful Build of `main` tags its commit `yyyy.mm.dd_nn`: the UTC date and a
+two-digit number counting that day's builds (`2026.11.30_01`, `2026.11.30_02`, ...). The tag is
+annotated with the version (`<Version>` of that commit) and the Build run; the exe of that build shows
+the tag in its menu, e.g. `DeviceBatteryTray 1.2.0 (2026.11.30_01)`. Builds of `main` run one at a time,
+so two builds never get the same number; a cancelled build uses no number.
 
 - Only official GitHub actions are used, each pinned to an exact commit; Dependabot proposes
   updates as pull requests.
-- Every job gets the minimum permissions it needs; only the release jobs can write.
-- The SDK version is pinned in `global.json`, so CI and local builds use the same compiler.
+- Every job gets the minimum permissions it needs; only the tagging and release jobs can write.
+  Code under test never holds a writing or signing token: the job that builds and tests is
+  read-only, and the attestation and tagging jobs run only for `main` and run no repository code.
+  Release accepts only an exe attested by `build.yml` for `refs/heads/main`.
+- The SDK version is pinned in `global.json`, so Build and local builds use the same compiler.
 - C# style: `.editorconfig` sets 4-space indentation and a 120-character line guide for editors;
   the build does not enforce the line length, and older lines longer than that are wrapped when touched.
 - To release: change `<Version>` in `src/DeviceBatteryTray/DeviceBatteryTray.csproj` in a commit
   (semantic versioning: patch for fixes, minor for new features, major for incompatible changes),
-  wait for CI on `main`, then run Release with the same version. Any other version is refused, so a
-  local build of the released commit always reports the same version as the release.
+  merge it to `main`, wait for its Build, then run Release from that build tag. The release
+  publishes exactly the exe Build tested; it is not built again. A version can be released once: a
+  later build with the same `<Version>` is refused until the version is raised. Build keeps the exe
+  for 90 days; an older build tag cannot be released (push a new build instead).
 - Release tags cannot be moved or deleted, and `main` cannot be force-pushed (repository rulesets).
 
 Verify a downloaded release:

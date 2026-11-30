@@ -78,4 +78,13 @@ public sealed class LocalizationTests
         Assert.AreEqual("1.2.3 (3f2a9c1)", AppVersion.Format("1.2.3+3f2a9c1d0e5b7a8c9d0e1f2a3b4c5d6e7f8a9b0c"));
         Assert.AreEqual("1.2.3", AppVersion.Format("1.2.3"));
     }
+
+    [TestMethod]
+    public void VersionShowsBuildTagWhenPresent()
+    {
+        const string informational = "1.2.3+3f2a9c1d0e5b7a8c9d0e1f2a3b4c5d6e7f8a9b0c";
+        Assert.AreEqual("1.2.3 (2026.11.30_01)", AppVersion.Format(informational, "2026.11.30_01"));
+        Assert.AreEqual("1.2.3 (3f2a9c1)", AppVersion.Format(informational, ""));
+        Assert.IsNull(AppVersion.BuildTag, "local and test builds carry no build tag");
+    }
 }

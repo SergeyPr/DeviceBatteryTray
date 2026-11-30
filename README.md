@@ -25,8 +25,8 @@ time from the menu: **Language**.
 
 1. You need Windows 10 version 2004 or later, or Windows 11. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
 2. Download `DeviceBatteryTray.exe` from [Releases](../../releases/latest).
-   Every release is built by GitHub Actions from a tagged commit; the release page shows how to
-   verify the file.
+   Every release is an exe built and tested by GitHub Actions; its build tag (e.g. `2026.11.30_01`)
+   is shown in the app menu, and the release page shows how to verify the file.
 3. Copy it to `C:\Program Files\DeviceBatteryTray\` and start it.
 4. Windows 11 hides new tray icons at first. Turn them on in
    **Settings > Personalization > Taskbar > Other system tray icons**.
