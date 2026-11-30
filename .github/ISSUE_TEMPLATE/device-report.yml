@@ -1,0 +1,75 @@
+# Issue form for testers: does a device show its battery level in the app?
+# Syntax: see "Syntax for issue forms" in the GitHub docs (docs.github.com, "communities" section).
+name: Device report
+description: Tell us whether your wireless device shows its battery level. Only the model is required.
+title: "[Device]: "
+labels: ["device-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! Every answer helps, including "it does not work".
+
+        **Issues are public.** Leave out your name, serial numbers and Bluetooth (MAC) addresses.
+
+  - type: input
+    id: model
+    attributes:
+      label: Device model
+      description: Maker and model, as printed on the device or its box.
+      placeholder: "e.g. Logitech MX Master 3S"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: device-type
+    attributes:
+      label: Device type
+      options:
+        - Mouse
+        - Keyboard
+        - Headphones or earbuds
+        - Speaker
+        - Game controller
+        - Other
+    validations:
+      required: false
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - Bluetooth
+        - USB receiver (dongle)
+    validations:
+      required: false
+
+  - type: dropdown
+    id: result
+    attributes:
+      label: What the app shows
+      options:
+        - The correct battery level
+        - A level, but it looks wrong
+        - The device greyed out, without a level
+        - The device is not listed
+    validations:
+      required: false
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: The first line of the tray icon menu.
+      placeholder: "e.g. 1.2.0"
+    validations:
+      required: false
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: For example, what the device's own app or your phone shows.
+    validations:
+      required: false

@@ -109,8 +109,8 @@ Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers).
 ## Testers wanted
 
 Does your device work, or not? The author is grateful for either answer.
-[Open an issue](../../issues) with the device model, connection type, Windows version, whether Windows
-Settings shows a level, and what the app shows. Issues are public, so leave out personal details.
+[Fill in a device report](../../issues/new?template=device-report.yml): only the device model is required.
+Issues are public, so leave out personal details.
 
 ## For developers
 
