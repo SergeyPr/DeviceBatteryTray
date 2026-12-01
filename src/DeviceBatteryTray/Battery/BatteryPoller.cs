@@ -32,6 +32,8 @@ internal sealed class BatteryPoller
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private IReadOnlyList<HidBatteryEndpoint> _endpoints = [];
+    private IReadOnlyDictionary<string, KeychronM6BatteryEndpoint> _keychron =
+        new Dictionary<string, KeychronM6BatteryEndpoint>(StringComparer.Ordinal);
     private IReadOnlyList<SwitchProEndpoint> _switchPro = [];
     private volatile bool _rediscover = true;
 
@@ -39,7 +41,9 @@ internal sealed class BatteryPoller
     public void MarkDevicesChanged() => _rediscover = true;
 
     /// <param name="switchProAllowed">The user's permission to send the Switch Pro device-info request.</param>
-    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval, bool switchProAllowed)
+    /// <param name="keychronPermission">Null without consent, or cancelled if consent is withdrawn during this poll.</param>
+    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval, bool switchProAllowed,
+        CancellationToken? keychronPermission)
     {
         DateTimeOffset now = DateTimeOffset.Now;
         DeviceTopology topology = DeviceTopology.Capture();
@@ -51,12 +55,13 @@ internal sealed class BatteryPoller
         if (_rediscover || deviceWithoutEndpoint)
         {
             _rediscover = false;
-            _endpoints = HidBatterySource.Discover(topology);
+            (_endpoints, _keychron) = HidBatterySource.Discover(topology);
             _switchPro = SwitchProSource.Discover(topology);
         }
 
         var keys = new HashSet<string>(topology.WindowsBattery.Keys, StringComparer.Ordinal);
         keys.UnionWith(_endpoints.Select(e => e.ContainerKey));
+        keys.UnionWith(_keychron.Keys);
         keys.UnionWith(_switchPro.Select(e => e.ContainerKey));
         keys.UnionWith(topology.AppleModels.Keys.Where(topology.Containers.ContainsKey));
         // A sleeping device may drop its HID collections; keep showing it while Windows still knows it.
@@ -78,6 +83,15 @@ internal sealed class BatteryPoller
             {
                 state = new State();
                 _states[key] = state;
+            }
+
+            if (_keychron.TryGetValue(key, out KeychronM6BatteryEndpoint? receiver))
+            {
+                var keychronInput = new HidPollInput(now, Connected: true, JustReconnected: false,
+                    state.LastHidSuccess, state.LastHidAttempt,
+                    interval, sinceInput, manual);
+                ReadKeychronIfAllowed(state, receiver, keychronPermission, keychronInput);
+                continue;
             }
 
             ContainerInfo? container = topology.Containers.GetValueOrDefault(key);
@@ -173,9 +187,25 @@ internal sealed class BatteryPoller
         }
 
         List<DeviceView> views = _states
-            .Select(s => new DeviceView(s.Key, s.Value.Name, s.Value.Percent, s.Value.Source, s.Value.ReadAt, s.Value.Connected,
-                s.Value.Kind, s.Value.Buds, s.Value.Charging,
-                NeedsPermission: s.Value.HasSwitchPro, AwaitingPermission: s.Value.HasSwitchPro && !switchProAllowed))
+            .Select(s =>
+            {
+                State state = s.Value;
+                BatteryRequestPermission? permission = null;
+                bool awaitingPermission = false;
+                if (state.HasSwitchPro)
+                {
+                    permission = BatteryRequestPermission.SwitchPro;
+                    awaitingPermission = !switchProAllowed;
+                }
+                else if (_keychron.ContainsKey(s.Key))
+                {
+                    permission = BatteryRequestPermission.KeychronM6;
+                    awaitingPermission = keychronPermission is not { IsCancellationRequested: false };
+                }
+
+                return new DeviceView(s.Key, state.Name, state.Percent, state.Source, state.ReadAt, state.Connected,
+                    state.Kind, state.Buds, state.Charging, permission, awaitingPermission);
+            })
             .OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
@@ -194,6 +224,58 @@ internal sealed class BatteryPoller
     private string? _lastSummary;
 
     private readonly HashSet<string> _scannedKeys = new(StringComparer.Ordinal);
+
+    private static void ReadKeychronIfAllowed(State state, KeychronM6BatteryEndpoint receiver,
+        CancellationToken? permission, in HidPollInput input)
+    {
+        if (state.Name.Length == 0)
+        {
+            state.Name = KeychronM6BatteryEndpoint.ReceiverName;
+            state.Kind = DeviceKind.Mouse;
+            state.Connected = true;
+        }
+
+        if (permission is not CancellationToken token || token.IsCancellationRequested)
+        {
+            state.Percent = null;
+            state.Source = null;
+            state.ReadAt = null;
+            state.LastHidAttempt = null;
+            state.LastHidSuccess = null;
+            return;
+        }
+
+        if (!PollPolicy.ShouldReadHid(input))
+        {
+            return;
+        }
+
+        state.LastHidAttempt = input.Now;
+        (int? percent, bool? connected) = receiver.Read(token);
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (connected is bool link)
+        {
+            state.Connected = link;
+            if (link)
+            {
+                state.Name = KeychronM6BatteryEndpoint.MouseName;
+            }
+        }
+
+        string result = percent is int p ? p + "%" : connected == false ? "no active M6 link" : "no valid reply";
+        Log.Write($"Keychron read {state.Name}: {result}");
+        if (percent is int level)
+        {
+            state.Percent = level;
+            state.Source = BatterySource.KeychronM6;
+            state.ReadAt = input.Now;
+            state.LastHidSuccess = input.Now;
+        }
+    }
 
     /// <summary>One passive listening window for all connected Apple earbuds that are due (see PollPolicy).</summary>
     private IReadOnlyDictionary<ushort, AppleBudsReading> ScanAdvertisementsIfDue(DeviceTopology topology, DateTimeOffset now, bool manual)

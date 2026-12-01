@@ -1,19 +1,19 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.InteropServices;
+using DeviceBatteryTray.Battery;
 
 namespace DeviceBatteryTray.Tests;
 
 /// <summary>
-/// Security guard: the only code that may write to a device is SwitchProSource (the Switch Pro device-info
-/// request, sent with the user's permission). Fails if any other code writes to a stream or file handle, or if
-/// the app imports a native function that writes to devices.
+/// Security guard: only the Switch Pro and Keychron request implementations may write to devices.
+/// Fails if any other code writes to a stream or file handle, or if the app imports a native write function.
 /// </summary>
 [TestClass]
 public sealed class DeviceWriteGuardTests
 {
-    private static readonly Assembly App = typeof(DeviceBatteryTray.Battery.BatteryPoller).Assembly;
-    private const string AllowedWriter = "DeviceBatteryTray.Battery.SwitchProSource";
+    private static readonly Assembly App = typeof(BatteryPoller).Assembly;
+    private static readonly Type[] AllowedWriters = [typeof(SwitchProSource), typeof(KeychronM6BatteryEndpoint)];
 
     private static readonly string[] ForbiddenImports =
         ["WriteFile", "WriteFileEx", "DeviceIoControl", "HidD_SetFeature", "HidD_SetOutputReport"];
@@ -34,9 +34,9 @@ public sealed class DeviceWriteGuardTests
     }
 
     [TestMethod]
-    public void OnlySwitchProSourceWritesToStreams()
+    public void OnlyApprovedBatteryRequestSourcesWriteToStreams()
     {
-        var writers = new List<string>();
+        var writers = new List<(Type Type, string Method)>();
         foreach (Type type in App.GetTypes())
         {
             const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static |
@@ -46,14 +46,19 @@ public sealed class DeviceWriteGuardTests
             {
                 if (CallsStreamWrite(method))
                 {
-                    writers.Add($"{Outermost(type).FullName}.{method.Name}");
+                    writers.Add((Outermost(type), method.Name));
                 }
             }
         }
 
-        Assert.IsTrue(writers.Count > 0, "the scan should see SwitchProSource's single write");
-        string[] offending = writers.Where(w => !w.StartsWith(AllowedWriter + ".", StringComparison.Ordinal)).ToArray();
-        Assert.AreEqual(0, offending.Length, "stream writes outside SwitchProSource: " + string.Join(", ", offending));
+        foreach (Type allowed in AllowedWriters)
+        {
+            Assert.IsTrue(writers.Any(w => w.Type == allowed), $"the scan should see the write in {allowed.Name}");
+        }
+
+        string[] offending = writers.Where(w => !AllowedWriters.Contains(w.Type))
+            .Select(w => $"{w.Type.FullName}.{w.Method}").ToArray();
+        Assert.AreEqual(0, offending.Length, "stream writes outside approved sources: " + string.Join(", ", offending));
     }
 
     private static Type Outermost(Type type)

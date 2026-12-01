@@ -49,11 +49,14 @@ standard ways:
 **Quick check:** Windows shows the first two in **Settings > Bluetooth & devices**. If you see a
 percentage next to your device there, the app can show it too.
 
-Two more kinds of devices work in their own way:
+Three more kinds of devices work in their own way:
 
 - AirPods: the app listens to the status the earbuds broadcast anyway.
 - Controllers that connect over Bluetooth as a Nintendo Switch Pro Controller, **after you allow it**
   (below).
+- Keychron M6 8K in 2.4 GHz mode through the Ultra-Link 8K USB receiver. In **Devices**, open
+  **Keychron Ultra-Link 8K** and turn on **Allow battery requests**. This setting is off by default
+  and independent of Switch Pro permission.
 
 ### Tested devices
 
@@ -87,8 +90,8 @@ not a USB receiver; firmware, Windows version and connection mode can change the
 ### Switch Pro controllers need your permission
 
 These controllers report their battery only when asked, and asking means sending the controller a
-request, which the app does for no other device. Such a controller first appears greyed out without a
-level, and its menu offers **Allow battery requests**.
+request. Such a controller first appears greyed out without a level, and its menu offers
+**Allow battery requests**.
 
 **By turning on "Allow battery requests" you consent to these requests and accept the risk that comes
 with them.** The app is provided without warranty (see the [licence](LICENSE)).

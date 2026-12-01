@@ -29,7 +29,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private bool _hasPolled;
     private bool _pendingManual;
     private bool _pendingPermissionChange; // permission toggled during a poll: poll again so the icons follow at once
-    private bool _lastSwitchProAllowed;
+    private CancellationTokenSource? _keychronPollPermission;
 
     public TrayApplicationContext()
     {
@@ -84,26 +84,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_polling)
         {
             _pendingManual |= manual;
-            _pendingPermissionChange |= _settings.SwitchProRequests != _lastSwitchProAllowed;
             return;
         }
 
-        _lastSwitchProAllowed = _settings.SwitchProRequests;
-
+        using CancellationTokenSource? keychronPermission = _settings.KeychronM6Requests ? new() : null;
+        _keychronPollPermission = keychronPermission;
         _polling = true;
         try
         {
             TimeSpan interval = TimeSpan.FromMinutes(_settings.PollMinutes);
             bool switchProAllowed = _settings.SwitchProRequests;
-            _devices = await Task.Run(() => _poller.Poll(manual, interval, switchProAllowed));
-            _hasPolled = true;
-            _tray.Sync(_devices, _settings);
+            CancellationToken? keychronToken = keychronPermission?.Token;
+            IReadOnlyList<DeviceView> devices = await Task.Run(() =>
+                _poller.Poll(manual, interval, switchProAllowed, keychronToken));
 
-            if (_settings.LowBatteryNotifications)
+            if (!_pendingPermissionChange)
             {
-                foreach (DeviceView device in _notifier.Check(_devices, _settings.LowPercent))
+                _devices = devices;
+                _hasPolled = true;
+                _tray.Sync(_devices, _settings);
+
+                if (_settings.LowBatteryNotifications)
                 {
-                    _tray.ShowBalloon(device.Key, Strings.LowBatteryTitle, $"{device.Name}: {device.Percent}%");
+                    foreach (DeviceView device in _notifier.Check(_devices, _settings.LowPercent))
+                    {
+                        _tray.ShowBalloon(device.Key, Strings.LowBatteryTitle, $"{device.Name}: {device.Percent}%");
+                    }
                 }
             }
         }
@@ -113,6 +119,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         finally
         {
+            _keychronPollPermission = null;
             _polling = false;
         }
 
@@ -189,11 +196,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         string key = device.Key;
         var menu = new ToolStripMenuItem($"{device.Name} — {level}");
 
-        // Shown only for a detected controller that passed the identity checks; one permission for all of them.
-        if (device.NeedsPermission)
+        if (device.RequestPermission is BatteryRequestPermission permission)
         {
-            var allow = new ToolStripMenuItem(Strings.AllowBatteryRequests) { Checked = _settings.SwitchProRequests };
-            allow.Click += (_, _) => ToggleSwitchProRequests();
+            var allow = new ToolStripMenuItem(Strings.AllowBatteryRequests)
+            {
+                Checked = permission == BatteryRequestPermission.KeychronM6
+                    ? _settings.KeychronM6Requests
+                    : _settings.SwitchProRequests,
+            };
+            allow.Click += (_, _) => ToggleBatteryRequests(permission);
             menu.DropDownItems.Add(allow);
             menu.DropDownItems.Add(new ToolStripSeparator());
         }
@@ -266,13 +277,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.Sync(_devices, _settings);
     }
 
-    /// <summary>Turning it on is the user's consent (see README); the first request is sent right away.</summary>
-    private void ToggleSwitchProRequests()
+    /// <summary>Turning requests on records the user's consent and schedules a refresh.</summary>
+    private void ToggleBatteryRequests(BatteryRequestPermission permission)
     {
-        _settings.SwitchProRequests = !_settings.SwitchProRequests;
+        bool allowed;
+        string device;
+        if (permission == BatteryRequestPermission.KeychronM6)
+        {
+            allowed = _settings.KeychronM6Requests = !_settings.KeychronM6Requests;
+            device = KeychronM6BatteryEndpoint.ReceiverName;
+            if (!allowed)
+            {
+                _keychronPollPermission?.Cancel();
+            }
+        }
+        else
+        {
+            allowed = _settings.SwitchProRequests = !_settings.SwitchProRequests;
+            device = "Switch Pro";
+        }
+
         _store.Save(_settings);
-        Log.Write($"Switch Pro battery requests {(_settings.SwitchProRequests ? "allowed" : "withdrawn")} by the user");
-        _ = PollAsync(manual: _settings.SwitchProRequests);
+        Log.Write($"{device} battery requests {(allowed ? "allowed" : "withdrawn")} by the user");
+        _pendingPermissionChange |= _polling;
+        _ = PollAsync(manual: allowed);
     }
 
     private void ToggleHidden(string key)

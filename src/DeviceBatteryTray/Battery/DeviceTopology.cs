@@ -10,6 +10,74 @@ internal sealed class DeviceTopology
 {
     private static readonly Guid LocalMachineContainer = new("00000000-0000-0000-ffff-ffffffffffff");
 
+    internal sealed class BluetoothState
+    {
+        private enum BluetoothTransport { Other, Classic, LowEnergy }
+
+        private sealed class TransportState
+        {
+            public bool? Connected;
+            public int? Percent;
+            public int? PercentWhileConnected;
+        }
+
+        private readonly Dictionary<BluetoothTransport, TransportState> _transports = [];
+
+        public bool HasRoot { get; private set; }
+
+        public bool Connected => _transports.Values.Any(t => t.Connected == true) ||
+                                 _transports.Values.All(t => t.Connected is null);
+
+        // Windows can keep a cached value on an inactive transport. Prefer the connected one.
+        public int? Percent => _transports.Values.Where(t => t.Connected == true).Max(t => t.PercentWhileConnected) ??
+                               _transports.Values.Max(t => t.Percent);
+
+        public void Observe(string instanceId, bool? rootConnected, byte? battery)
+        {
+            BluetoothTransport transport = TransportFor(instanceId);
+            if (!_transports.TryGetValue(transport, out TransportState? state))
+            {
+                state = new TransportState();
+                _transports.Add(transport, state);
+            }
+
+            if (IsBluetoothRoot(instanceId))
+            {
+                HasRoot = true;
+                if (rootConnected is bool connected)
+                {
+                    state.Connected = connected || state.Connected == true;
+                }
+            }
+
+            if (battery is byte level && level <= 100)
+            {
+                state.Percent = Math.Max(state.Percent ?? 0, level);
+                if (rootConnected != false)
+                {
+                    state.PercentWhileConnected = Math.Max(state.PercentWhileConnected ?? 0, level);
+                }
+            }
+        }
+
+        private static BluetoothTransport TransportFor(string instanceId)
+        {
+            if (instanceId.StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase) ||
+                instanceId.StartsWith(@"BTHHFENUM\", StringComparison.OrdinalIgnoreCase))
+            {
+                return BluetoothTransport.Classic;
+            }
+
+            if (instanceId.StartsWith(@"BTHLE\", StringComparison.OrdinalIgnoreCase) ||
+                instanceId.StartsWith(@"BTHLEDEVICE\", StringComparison.OrdinalIgnoreCase))
+            {
+                return BluetoothTransport.LowEnergy;
+            }
+
+            return BluetoothTransport.Other;
+        }
+    }
+
     public required IReadOnlyDictionary<string, ContainerInfo> Containers { get; init; }
 
     /// <summary>Device instance id (upper case) to container key.</summary>
@@ -27,9 +95,8 @@ internal sealed class DeviceTopology
     public static DeviceTopology Capture()
     {
         var instanceToContainer = new Dictionary<string, string>(StringComparer.Ordinal);
-        var battery = new Dictionary<string, int>(StringComparer.Ordinal);
+        var bluetooth = new Dictionary<string, BluetoothState>(StringComparer.Ordinal);
         var rootName = new Dictionary<string, string>(StringComparer.Ordinal);
-        var rootConnected = new Dictionary<string, bool>(StringComparer.Ordinal);
         var anyName = new Dictionary<string, string>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, DeviceKind>(StringComparer.Ordinal);
         var appleModels = new Dictionary<string, ushort>(StringComparer.Ordinal);
@@ -58,14 +125,13 @@ internal sealed class DeviceTopology
                 anyName.TryAdd(key, name);
             }
 
-            if (IsBluetoothRoot(id))
+            bool isBluetoothRoot = IsBluetoothRoot(id);
+            if (isBluetoothRoot)
             {
                 if (name is not null)
                 {
                     rootName[key] = name;
                 }
-
-                rootConnected[key] = DeviceProperties.GetBool(node, DevKeys.BluetoothConnected) ?? true;
 
                 DeviceKind kind = DeviceKinds.FromCategory(DeviceProperties.GetFirstString(node, DevKeys.ContainerCategory));
                 if (kind == DeviceKind.Other && DeviceProperties.GetUInt32(node, DevKeys.BluetoothClassOfDevice) is uint cod)
@@ -82,19 +148,32 @@ internal sealed class DeviceTopology
                 kinds[key] = other; // non-Bluetooth devices (e.g. USB receivers) may carry the category too
             }
 
-            if (DeviceProperties.GetByte(node, DevKeys.BluetoothBattery) is byte level && level <= 100)
+            byte? level = DeviceProperties.GetByte(node, DevKeys.BluetoothBattery);
+            if (isBluetoothRoot || level is <= 100)
             {
-                battery[key] = battery.TryGetValue(key, out int existing) ? Math.Max(existing, level) : level;
+                if (!bluetooth.TryGetValue(key, out BluetoothState? state))
+                {
+                    state = new BluetoothState();
+                    bluetooth.Add(key, state);
+                }
+
+                bool? connected = isBluetoothRoot ? DeviceProperties.GetBool(node, DevKeys.BluetoothConnected) : null;
+                state.Observe(id, connected, level);
             }
         }
 
         var containers = new Dictionary<string, ContainerInfo>(StringComparer.Ordinal);
+        var battery = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string key in instanceToContainer.Values.Distinct())
         {
-            bool isBluetooth = rootConnected.ContainsKey(key);
+            BluetoothState? state = bluetooth.GetValueOrDefault(key);
             string name = rootName.GetValueOrDefault(key) ?? anyName.GetValueOrDefault(key) ?? key;
-            containers[key] = new ContainerInfo(key, name, isBluetooth, !isBluetooth || rootConnected[key],
+            containers[key] = new ContainerInfo(key, name, state?.HasRoot ?? false, state?.Connected ?? true,
                 kinds.GetValueOrDefault(key, DeviceKind.Other));
+            if (state?.Percent is int percent)
+            {
+                battery.Add(key, percent);
+            }
         }
 
         return new DeviceTopology

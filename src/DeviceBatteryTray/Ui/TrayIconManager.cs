@@ -43,7 +43,7 @@ internal sealed class TrayIconManager : IDisposable
             BatteryLevel level = device.Level(settings.LowPercent, settings.CriticalPercent);
             DeviceKind kind = KindFor(device, settings);
             string tip = Tooltip(device);
-            // A controller waiting for the user's permission is drawn faded, like a sleeping device.
+            // A device waiting for the user's permission is drawn faded, like a sleeping device.
             bool active = device.Connected && !device.AwaitingPermission;
             string signature = $"{level}|{active}|{size}|{tip}|{kind}|{light}";
             if (_shown.TryGetValue(device.Key, out string? previous) && previous == signature)
@@ -142,7 +142,7 @@ internal sealed class TrayIconManager : IDisposable
         {
             string name = source switch
             {
-                BatterySource.Hid => Strings.SourceHid,
+                BatterySource.Hid or BatterySource.KeychronM6 => Strings.SourceHid,
                 BatterySource.AppleBle => Strings.SourceBle,
                 BatterySource.SwitchPro => Strings.SourceSwitchPro,
                 _ => Strings.SourceWindows,

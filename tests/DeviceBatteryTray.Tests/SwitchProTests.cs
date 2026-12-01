@@ -127,12 +127,12 @@ public sealed class SwitchProPermissionTests
     public void TooltipAsksForPermissionAndShowsCharging()
     {
         var waiting = new DeviceView("k", "Pro Controller", null, null, null, true, DeviceKind.Gamepad,
-            NeedsPermission: true, AwaitingPermission: true);
+            RequestPermission: BatteryRequestPermission.SwitchPro, AwaitingPermission: true);
         StringAssert.StartsWith(TrayIconManager.Tooltip(waiting), "Pro Controller: " + Strings.NeedsPermission);
         StringAssert.Contains(TrayIconManager.Tooltip(waiting), Strings.PermissionHint);
 
         var charging = new DeviceView("k", "Pro Controller", 75, BatterySource.SwitchPro, DateTimeOffset.Now, true,
-            DeviceKind.Gamepad, Charging: true, NeedsPermission: true);
+            DeviceKind.Gamepad, Charging: true, RequestPermission: BatteryRequestPermission.SwitchPro);
         StringAssert.StartsWith(TrayIconManager.Tooltip(charging), $"Pro Controller: 75%, {Strings.Charging}");
         StringAssert.Contains(TrayIconManager.Tooltip(charging), Strings.SourceSwitchPro);
     }

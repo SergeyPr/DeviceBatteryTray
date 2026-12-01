@@ -9,8 +9,8 @@ internal sealed record SwitchProEndpoint(string Path, string ContainerKey);
 
 /// <summary>
 /// Switch Pro controllers (e.g. 8BitDo Ultimate 2C Bluetooth) declare no standard battery usage; the level
-/// comes only in reply to a request. This is the app's single exception to "nothing is written to a device":
-/// discovery reads descriptors Windows already holds, and <see cref="Read"/> sends exactly
+/// comes only in reply to a request. Discovery reads descriptors Windows already holds.
+/// <see cref="Read"/> sends exactly
 /// <see cref="SwitchProProtocol.DeviceInfoRequest"/>, only with the user's permission, gated by PollPolicy.
 /// </summary>
 internal static class SwitchProSource

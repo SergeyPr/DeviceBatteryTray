@@ -11,10 +11,13 @@ User-facing information is in the [README](../README.md).
 | Standard HID battery usage (`0x06:0x20` Generic Device Controls, `0x85:0x65` Battery System) | keyboards and mice that declare it, e.g. Keychron K2 | one HID GET_REPORT, [when allowed](#power-safe-polling) |
 | Apple proximity-pairing BLE advertisements (manufacturer `0x004C`, type `0x07`) | AirPods | nothing: the app only listens |
 | Switch Pro "device info" reply (subcommand `0x02`) | controllers acting as a Switch Pro Controller, e.g. 8BitDo Ultimate 2C Bluetooth | one request, only with the user's permission, [when allowed](#power-safe-polling) |
+| Keychron Ultra-Link 8K HID status | Keychron M6 8K over its 2.4 GHz USB receiver | up to two status requests, only with the user's permission |
 
 - When Windows has a level for a device, it is used and no HID request is sent. Some devices declare a
   HID battery field without filling it: the 8BitDo Ultimate 2C Wireless over Bluetooth always reports
   0 there, while its Battery Service gives the real level.
+- If a Bluetooth container has both Classic and LE nodes, the app prefers battery values from a
+  connected transport. It keeps Windows' cached value when the device disconnects.
 - HID replies with a report ID other than the requested one are rejected; some keyboards answer
   GET_REPORT with unrelated reports in rotation.
 
@@ -41,7 +44,7 @@ receives it with a passive `BluetoothLEAdvertisementWatcher`, which transmits no
 
 A controller connected over Bluetooth as a Nintendo Switch Pro Controller declares no battery field,
 Windows keeps no level for it, and its simple input report (`0x3F`) has none. The level comes only in
-reply to a request: the one case where the app writes to a device.
+reply to a request sent with the user's permission.
 
 - **Permission:** the menu item **Allow battery requests** appears only for a controller that passed
   the identity checks. Turning it on is the user's consent (see the README). It covers all such
@@ -55,7 +58,7 @@ reply to a request: the one case where the app writes to a device.
      including `0x01`. Checked again on the handle that is written to.
   3. Only a reply with report `0x21`, ACK `0x82`, subcommand `0x02` and controller type `0x03` is
      accepted.
-- **The request**, the only bytes the app can send: `01 <counter 0..F> 00 01 40 40 00 01 40 40 02`,
+- **The request** sent to the controller: `01 <counter 0..F> 00 01 40 40 00 01 40 40 02`,
   zero-padded to 49 bytes: output report `0x01`, neutral rumble data (motors stay still), subcommand
   `0x02` "device info", which only reads. Write and reply share a 1-second timeout.
 - **The reply:** high nibble of byte 2: level 0..8 in steps of 2 and a charging bit. Shown as
@@ -70,9 +73,12 @@ reply to a request: the one case where the app writes to a device.
 The app must never wake a sleeping device or keep it awake.
 
 - Every minute it reads only what Windows already holds (connection flags, cached levels).
-- A HID or Switch Pro request goes only to a connected device, and only right after it connects (the
+- A standard HID or Switch Pro request goes only to a connected device, and only right after it connects (the
   user just woke it) or while the user has been active in the last 60 seconds.
-- At most one successful request per device per poll interval (30 minutes, `PollMinutes` in
+- With permission and recent user activity, the app checks the Keychron receiver's identity on the
+  HID handle and queries its status. It requests battery status only if the receiver reports an
+  active link to an M6 8K. The two requests share a 1.2-second timeout.
+- At most one successful read per device per poll interval (30 minutes, `PollMinutes` in
   `settings.json`), 5 minutes of back-off after a failure. "Refresh now" follows the same rules.
 - A sleeping classic Bluetooth device keeps its HID collections in Windows but reports "not connected"
   (`{83DA6326-97A6-4088-9453-A1923F573B29} 15`); that flag gates requests.
@@ -91,9 +97,9 @@ Fluent Icons (Segoe MDL2 Assets on Windows 10) in the taskbar's ink colour. All 
   `shell32`, or uses a WinRT namespace outside `Windows.Devices.Bluetooth(.Advertisement)`,
   `Windows.Foundation(.Collections)` and `Windows.Storage.Streams` (WinRT networking bypasses
   `System.Net`).
-- **No writes to devices** except the permitted Switch Pro request: devices are opened with zero access
-  rights. `DeviceWriteGuardTests` fails if code other than `SwitchProSource` writes to a stream or if
-  `WriteFile`, `DeviceIoControl`, `HidD_SetFeature` or `HidD_SetOutputReport` is imported.
+- **Device writes require permission.** Standard HID devices are opened with zero access rights.
+  `DeviceWriteGuardTests` allows stream writes only in `SwitchProSource` and `KeychronM6BatteryEndpoint`
+  and rejects imports such as `WriteFile`, `DeviceIoControl`, `HidD_SetFeature` and `HidD_SetOutputReport`.
 - No child processes, no installer, no auto-update; native DLLs load from System32 only.
 - No third-party packages; MSTest is used by tests only. The Windows SDK projection that the
   `net10.0-windows10.0.19041.0` target brings in is pinned with `WindowsSdkPackageVersion` (adds about

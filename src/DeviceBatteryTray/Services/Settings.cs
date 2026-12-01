@@ -24,6 +24,9 @@ internal sealed class AppSettings
     /// </summary>
     public bool SwitchProRequests { get; set; }
 
+    /// <summary>The user's permission to query battery status through Keychron Ultra-Link 8K receivers.</summary>
+    public bool KeychronM6Requests { get; set; }
+
     /// <summary>Clamps values from a hand-edited or damaged file into safe ranges.</summary>
     public AppSettings Normalize()
     {

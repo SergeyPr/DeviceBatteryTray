@@ -13,6 +13,15 @@ internal enum BatterySource
 
     /// <summary>Reply to the Switch Pro device-info request, sent only with the user's permission.</summary>
     SwitchPro,
+
+    /// <summary>Reply to the Keychron receiver status query, sent only with the user's permission.</summary>
+    KeychronM6,
+}
+
+internal enum BatteryRequestPermission
+{
+    SwitchPro,
+    KeychronM6,
 }
 
 /// <summary>Per-part details for earbuds; the case value may be older than the buds (see CaseReadAt).</summary>
@@ -34,8 +43,8 @@ internal enum BatteryLevel
 }
 
 /// <summary>
-/// What the UI shows for one physical device. <paramref name="NeedsPermission"/> marks a device whose level can
-/// only be requested (Switch Pro controllers); <paramref name="AwaitingPermission"/> means the user has not
+/// What the UI shows for one physical device. <paramref name="RequestPermission"/> identifies the permission
+/// needed to request its level; <paramref name="AwaitingPermission"/> means the user has not
 /// allowed those requests, so the device is shown greyed out without a level.
 /// </summary>
 internal sealed record DeviceView(
@@ -48,7 +57,7 @@ internal sealed record DeviceView(
     DeviceKind Kind = DeviceKind.Other,
     BudsDetail? Buds = null,
     bool Charging = false,
-    bool NeedsPermission = false,
+    BatteryRequestPermission? RequestPermission = null,
     bool AwaitingPermission = false)
 {
     public BatteryLevel Level(int lowPercent, int criticalPercent) => Percent switch
