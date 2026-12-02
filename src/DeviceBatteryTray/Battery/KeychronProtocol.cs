@@ -2,7 +2,11 @@ using System.Buffers.Binary;
 
 namespace DeviceBatteryTray.Battery;
 
-/// <summary>Receiver slot and mouse battery status reports for the Keychron M6 8K.</summary>
+/// <summary>
+/// Receiver slot and mouse battery status reports for the Keychron M6 8K (see docs/TECHNICAL.md, "Keychron M6 8K").
+/// Sources: <c>B3 06</c> as in Keychron Launcher traffic documented by oBusk/squeak (docs/protocol.md);
+/// <c>B5 03</c> and the slot layout from csutcliff/keychron-battery-dkms (keychron_battery.c).
+/// </summary>
 internal static class KeychronProtocol
 {
     public const string ReceiverName = "Keychron Ultra-Link 8K";

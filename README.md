@@ -13,7 +13,7 @@ battery indicator in the taskbar that also shows AirPods battery and game contro
 - **One icon per device**, in the style of the Windows system icons.
 - **Colour only when it matters:** amber when the battery is low, red when it is critical.
 - **Details on hover:** the level and when it was read; for AirPods each bud and the case.
-- **Gentle on batteries:** uses cached levels where possible and checks connectivity before asking for a level.
+- **Gentle on batteries:** a sleeping device is never woken up to read its level.
 - **Private:** no internet access, no telemetry, no automatic updates.
 - **Languages:** English, Français, Español, Deutsch, Русский, Українська, Беларуская. The app follows
   the Windows display language; change it in the menu under **Language**.
@@ -98,12 +98,15 @@ requests and accept the risk that comes with them.** The app is provided without
 - A Switch Pro controller first appears greyed out. Its device menu offers **Allow battery requests**.
 - One permission covers all such controllers until you turn it off in any of their menus.
 - The app sends the fixed Switch Pro device-info request (no vibration) only to a controller that
-  passes every identity check and is connected. It follows the poll interval or a manual refresh.
+  passes every identity check and is connected, at most once per poll interval (30 minutes by default;
+  **Refresh now** can ask sooner), and only while you use the computer or right after the controller
+  connects.
 - The level comes in five steps, shown as 100, 75, 50, 15 and 5 %, plus whether it is charging.
 - With a compatible Keychron receiver plugged in, turn on **Devices > Keychron M6 8K —
-  Allow battery requests**. The app checks for an active link to an M6 8K before asking for its
-  battery level. The mouse icon appears after its first valid level. Turning this setting off
-  clears the reading and removes the icon.
+  Allow battery requests**. The app then asks the receiver every minute whether an M6 8K is linked;
+  the receiver answers on its own, without waking the mouse. The mouse itself is asked for its level
+  only while it is linked, with the same timing as a Switch Pro controller. The mouse icon appears after
+  its first valid level. Turning this setting off clears the reading and removes the icon.
 
 Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers) and
 [Keychron M6 8K](docs/TECHNICAL.md#keychron-m6-8k).

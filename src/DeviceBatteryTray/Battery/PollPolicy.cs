@@ -50,14 +50,13 @@ internal static class PollPolicy
         return since >= AdvertisementInterval || (manual && since >= MinAttemptGap);
     }
 
-    public static bool ShouldReadHid(in HidPollInput input) => input.Connected && IsDue(input);
-
-    // The USB receiver can be asked for its link state while the mouse is offline.
-    // The mouse status request itself still requires a fresh, live M6 link.
-    public static bool ShouldProbeKeychron(in HidPollInput input) => IsDue(input);
-
-    private static bool IsDue(in HidPollInput input)
+    public static bool ShouldReadHid(in HidPollInput input)
     {
+        if (!input.Connected)
+        {
+            return false;
+        }
+
         if (input.LastAttempt is DateTimeOffset attempt)
         {
             TimeSpan sinceAttempt = input.Now - attempt;

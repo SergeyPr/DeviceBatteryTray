@@ -28,6 +28,7 @@ internal sealed class BatteryPoller
         public bool Charging;
         public DateTimeOffset? LastSwitchProAttempt;
         public DateTimeOffset? LastSwitchProSuccess;
+        public bool KeychronNoReply;
     }
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
@@ -90,11 +91,8 @@ internal sealed class BatteryPoller
 
             if (_keychron.TryGetValue(key, out KeychronEndpoint? receiver))
             {
-                // USB presence does not tell us whether the mouse has just reconnected.
-                var keychronInput = new HidPollInput(now, state.Connected, JustReconnected: false,
-                    state.LastHidSuccess, state.LastHidAttempt,
-                    interval, sinceInput, manual);
-                ReadKeychronIfAllowed(state, keychronPermission, keychronInput, token => KeychronSource.Read(receiver, token));
+                ReadKeychronIfAllowed(state, keychronPermission, now, interval, sinceInput, manual,
+                    (token, mayAskMouse) => KeychronSource.Read(receiver, token, mayAskMouse));
                 continue;
             }
 
@@ -224,8 +222,17 @@ internal sealed class BatteryPoller
 
     private readonly HashSet<string> _scannedKeys = new(StringComparer.Ordinal);
 
-    internal static void ReadKeychronIfAllowed(State state, CancellationToken? permission,
-        in HidPollInput input, Func<CancellationToken, KeychronReading> read)
+    internal delegate KeychronReading KeychronRead(CancellationToken permission, Func<bool> mayAskMouse);
+
+    /// <summary>
+    /// Without the user's permission nothing is sent and the reading is dropped. With it, the receiver's slot
+    /// table is the M6's connection flag (the receiver answers from its own state and drops the link when the
+    /// mouse sleeps), so it is checked on every poll like Windows' Bluetooth flags. The mouse status request then
+    /// follows the same rules as a HID request: only on a fresh live link, right after the link comes back
+    /// (false to true) or while the user is active.
+    /// </summary>
+    internal static void ReadKeychronIfAllowed(State state, CancellationToken? permission, DateTimeOffset now,
+        TimeSpan interval, TimeSpan sinceInput, bool manual, KeychronRead read)
     {
         if (permission is not { IsCancellationRequested: false } token)
         {
@@ -233,36 +240,65 @@ internal sealed class BatteryPoller
             return;
         }
 
-        if (!PollPolicy.ShouldProbeKeychron(input))
+        bool asked = false;
+        bool justReconnected = false;
+        var (percent, connected) = read(token, () =>
         {
-            return;
-        }
-
-        state.LastHidAttempt = input.Now;
-        var (percent, connected) = read(token);
+            // Called only after a fresh receiver reply reports a live M6 link.
+            justReconnected = state.WasConnected == false;
+            var input = new HidPollInput(now, Connected: true, justReconnected, state.LastHidSuccess,
+                state.LastHidAttempt, interval, sinceInput, manual);
+            asked = PollPolicy.ShouldReadHid(input);
+            return asked;
+        });
         if (token.IsCancellationRequested)
         {
             ClearKeychronReading(state);
             return;
         }
 
-        state.Connected = connected == true;
-        string result = percent is int p ? p + "%" : connected == false ? "no active M6 link" : "no valid reply";
-        Log.Write($"Keychron read {KeychronProtocol.MouseName}: {result}");
-        if (connected == true && percent is int level)
+        // A failed probe (no reply) says nothing about the link: keep the last known state.
+        if (connected is null != state.KeychronNoReply)
+        {
+            state.KeychronNoReply = connected is null;
+            Log.Write($"Keychron receiver: {(connected is null ? "no reply to the link check" : "replying again")}");
+        }
+
+        if (connected is bool link)
+        {
+            if (link != state.WasConnected)
+            {
+                Log.Write($"Keychron receiver: {(link ? "live" : "no")} {KeychronProtocol.MouseName} link");
+            }
+
+            state.WasConnected = link;
+            state.Connected = link;
+        }
+
+        if (!asked)
+        {
+            return;
+        }
+
+        state.LastHidAttempt = now;
+        Log.Write($"Keychron read {KeychronProtocol.MouseName}: {(percent is int p ? p + "%" : "no valid reply")}" +
+                  (justReconnected ? " (after reconnect)" : manual ? " (manual)" : ""));
+        if (percent is int level)
         {
             state.Name = KeychronProtocol.MouseName;
             state.Kind = DeviceKind.Mouse;
             state.Percent = level;
             state.Source = BatterySource.KeychronM6;
-            state.ReadAt = input.Now;
-            state.LastHidSuccess = input.Now;
+            state.ReadAt = now;
+            state.LastHidSuccess = now;
         }
     }
 
     private static void ClearKeychronReading(State state)
     {
         state.Connected = false;
+        state.WasConnected = null;
+        state.KeychronNoReply = false;
         state.Percent = null;
         state.Source = null;
         state.ReadAt = null;

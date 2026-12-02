@@ -8,7 +8,12 @@ internal sealed record KeychronEndpoint(string Path);
 
 internal readonly record struct KeychronReading(int? Percent, bool? Connected);
 
-/// <summary>Discovers Ultra-Link 8K receivers without writing and sends status queries only with consent.</summary>
+/// <summary>
+/// Discovers Ultra-Link 8K receivers without writing and sends status queries only with consent.
+/// The receiver-state query is the Keychron-specific connection check: the receiver answers it from its own
+/// slot table without involving the mouse. The mouse status request follows only after a fresh reply reports
+/// a live M6 8K link and the caller's power-safe gate allows it.
+/// </summary>
 internal static class KeychronSource
 {
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromMilliseconds(1200);
@@ -38,7 +43,8 @@ internal static class KeychronSource
         return endpoints;
     }
 
-    public static KeychronReading Read(KeychronEndpoint endpoint, CancellationToken permission)
+    /// <param name="mayAskMouse">Called only after a fresh reply reports a live M6 link; false sends nothing more.</param>
+    public static KeychronReading Read(KeychronEndpoint endpoint, CancellationToken permission, Func<bool> mayAskMouse)
     {
         if (permission.IsCancellationRequested)
         {
@@ -55,7 +61,7 @@ internal static class KeychronSource
         try
         {
             using var stream = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 0, isAsync: true);
-            return ReadReportsAsync(stream, permission).GetAwaiter().GetResult();
+            return ReadReportsAsync(stream, permission, mayAskMouse).GetAwaiter().GetResult();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -63,7 +69,8 @@ internal static class KeychronSource
         }
     }
 
-    internal static async Task<KeychronReading> ReadReportsAsync(Stream stream, CancellationToken permission)
+    internal static async Task<KeychronReading> ReadReportsAsync(Stream stream, CancellationToken permission,
+        Func<bool> mayAskMouse)
     {
         bool? connected = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(permission);
@@ -74,7 +81,7 @@ internal static class KeychronSource
                 receiverQuery: true, timeout.Token).ConfigureAwait(false);
             permission.ThrowIfCancellationRequested();
             connected = receiver is null ? null : KeychronProtocol.ParseConnection(receiver);
-            if (connected != true)
+            if (connected != true || !mayAskMouse())
             {
                 return new KeychronReading(null, connected);
             }

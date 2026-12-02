@@ -90,7 +90,7 @@ public sealed class KeychronM6BatteryTests
     {
         using var stream = new TestStream(Report(0xB6, 0xE2), MouseReply(99), LiveReceiver(), Report(0xB6, 0xE2),
             MouseReply(86));
-        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None);
+        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None, () => true);
 
         Assert.AreEqual(new KeychronReading(86, true), result);
         Assert.HasCount(2, stream.Writes);
@@ -102,7 +102,8 @@ public sealed class KeychronM6BatteryTests
     public async Task NoLiveM6LinkSendsOnlyTheReceiverRequest()
     {
         using var stream = new TestStream(Report(0xB6, 0x03));
-        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None);
+        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None,
+            () => throw new AssertFailedException("The gate is asked only on a live link."));
 
         Assert.AreEqual(new KeychronReading(null, false), result);
         Assert.HasCount(1, stream.Writes);
@@ -113,7 +114,7 @@ public sealed class KeychronM6BatteryTests
     public async Task InvalidPercentageIsNotPublished()
     {
         using var stream = new TestStream(LiveReceiver(), MouseReply(101));
-        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None);
+        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, CancellationToken.None, () => true);
 
         Assert.AreEqual(new KeychronReading(null, true), result);
     }
@@ -122,7 +123,7 @@ public sealed class KeychronM6BatteryTests
     public void NoPermissionClearsReadingWithoutCallingTransport()
     {
         var state = KnownMouse();
-        BatteryPoller.ReadKeychronIfAllowed(state, null, DueInput(), _ =>
+        BatteryPoller.ReadKeychronIfAllowed(state, null, Now, Interval, TimeSpan.Zero, manual: false, (_, _) =>
             throw new AssertFailedException("Transport must not be called without permission."));
 
         AssertCleared(state);
@@ -134,8 +135,7 @@ public sealed class KeychronM6BatteryTests
         using var permission = new CancellationTokenSource();
         using var stream = new TestStream(LiveReceiver()) { AfterRead = permission.Cancel };
         var state = KnownMouse();
-        BatteryPoller.ReadKeychronIfAllowed(state, permission.Token, DueInput(),
-            token => KeychronSource.ReadReportsAsync(stream, token).GetAwaiter().GetResult());
+        Poll(state, stream, TimeSpan.Zero, permission.Token);
 
         Assert.HasCount(1, stream.Writes);
         CollectionAssert.AreEqual(Report(0xB5, 0x03), stream.Writes[0]);
@@ -146,27 +146,92 @@ public sealed class KeychronM6BatteryTests
     public async Task PermissionWithdrawnBeforeTransportSendsNothing()
     {
         using var stream = new TestStream(LiveReceiver());
-        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, new CancellationToken(canceled: true));
+        KeychronReading result = await KeychronSource.ReadReportsAsync(stream, new CancellationToken(canceled: true),
+            () => true);
 
         Assert.AreEqual(default, result);
         Assert.IsEmpty(stream.Writes);
     }
 
     [TestMethod]
-    public void ReceiverProbeRespectsIdleTimeAndFailureBackoff()
+    public void IdleUserWithLiveLinkGetsOnlyTheReceiverCheck()
+    {
+        var state = new BatteryPoller.State { WasConnected = true };
+        using var stream = new TestStream(LiveReceiver(), MouseReply(80));
+        Poll(state, stream, Idle);
+
+        Assert.HasCount(1, stream.Writes);
+        CollectionAssert.AreEqual(Report(0xB5, 0x03), stream.Writes[0]);
+        Assert.IsTrue(state.Connected);
+        Assert.IsNull(state.LastHidAttempt);
+        Assert.IsNull(state.Percent);
+    }
+
+    [TestMethod]
+    public void NoLinkMeansNoMouseRequestEvenWhileTheUserIsActive()
+    {
+        var state = KnownMouse();
+        state.WasConnected = true;
+        using var stream = new TestStream(Report(0xB6, 0x03), MouseReply(80));
+        Poll(state, stream, TimeSpan.Zero);
+
+        Assert.HasCount(1, stream.Writes);
+        Assert.IsFalse(state.Connected);
+        Assert.IsFalse(state.WasConnected);
+        Assert.AreEqual(85, state.Percent); // the last level stays, greyed out like a disconnected Bluetooth device
+    }
+
+    [TestMethod]
+    public void LinkComingBackIsAReconnectAndReadsAtOnceEvenWhenIdle()
+    {
+        var state = KnownMouse();
+        state.WasConnected = false;
+        state.Connected = false;
+        state.LastHidAttempt = Now.AddMinutes(-2); // inside the failure back-off, which a reconnect overrides
+        state.LastHidSuccess = Now.AddMinutes(-10);
+        using var stream = new TestStream(LiveReceiver(), MouseReply(70));
+        Poll(state, stream, Idle);
+
+        Assert.HasCount(2, stream.Writes);
+        CollectionAssert.AreEqual(Report(0xB3, 0x06), stream.Writes[1]);
+        Assert.IsTrue(state.Connected);
+        Assert.AreEqual(70, state.Percent);
+        Assert.AreEqual(Now, state.LastHidSuccess);
+    }
+
+    [TestMethod]
+    public void FirstCheckAfterStartIsNotAReconnect()
     {
         var state = new BatteryPoller.State();
-        HidPollInput due = DueInput();
-        var idle = due with { SinceLastInput = TimeSpan.FromMinutes(2) };
-        var backedOff = due with { LastAttempt = due.Now.AddMinutes(-2) };
+        using var stream = new TestStream(LiveReceiver(), MouseReply(70));
+        Poll(state, stream, Idle);
 
-        foreach (HidPollInput input in new[] { idle, backedOff })
-        {
-            BatteryPoller.ReadKeychronIfAllowed(state, CancellationToken.None, input, _ =>
-                throw new AssertFailedException("Transport must wait for the next eligible poll."));
-        }
+        Assert.HasCount(1, stream.Writes);
+        Assert.IsTrue(state.WasConnected);
+    }
 
-        Assert.IsNull(state.LastHidAttempt);
+    [TestMethod]
+    public void MouseRequestRespectsFailureBackoffOnAStableLink()
+    {
+        var state = new BatteryPoller.State { WasConnected = true, LastHidAttempt = Now.AddMinutes(-2) };
+        using var stream = new TestStream(LiveReceiver(), MouseReply(70));
+        Poll(state, stream, TimeSpan.Zero);
+
+        Assert.HasCount(1, stream.Writes);
+        Assert.AreEqual(Now.AddMinutes(-2), state.LastHidAttempt);
+    }
+
+    [TestMethod]
+    public void FailedReceiverCheckKeepsTheLastKnownLink()
+    {
+        var state = KnownMouse();
+        state.WasConnected = true;
+        using var stream = new TestStream();
+        Poll(state, stream, TimeSpan.Zero);
+
+        Assert.HasCount(1, stream.Writes);
+        Assert.IsTrue(state.Connected);
+        Assert.IsTrue(state.WasConnected);
     }
 
     [TestMethod]
@@ -187,17 +252,26 @@ public sealed class KeychronM6BatteryTests
         Assert.IsFalse(settings.SwitchProRequests);
     }
 
-    private static HidPollInput DueInput() => new(DateTimeOffset.Now, Connected: false, JustReconnected: false,
-        LastSuccess: null, LastAttempt: null, TimeSpan.FromHours(1), TimeSpan.Zero, Manual: false);
+    private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan Idle = TimeSpan.FromMinutes(10);
+
+    private static void Poll(BatteryPoller.State state, TestStream stream, TimeSpan sinceInput) =>
+        Poll(state, stream, sinceInput, CancellationToken.None);
+
+    private static void Poll(BatteryPoller.State state, TestStream stream, TimeSpan sinceInput,
+        CancellationToken permission) =>
+        BatteryPoller.ReadKeychronIfAllowed(state, permission, Now, Interval, sinceInput, manual: false,
+            (token, mayAskMouse) => KeychronSource.ReadReportsAsync(stream, token, mayAskMouse).GetAwaiter().GetResult());
 
     private static BatteryPoller.State KnownMouse() => new()
     {
         Connected = true,
         Percent = 85,
         Source = BatterySource.KeychronM6,
-        ReadAt = DateTimeOffset.Now,
-        LastHidAttempt = DateTimeOffset.Now,
-        LastHidSuccess = DateTimeOffset.Now,
+        ReadAt = Now.AddMinutes(-40),
+        LastHidAttempt = Now.AddMinutes(-40),
+        LastHidSuccess = Now.AddMinutes(-40),
     };
 
     private static void AssertCleared(BatteryPoller.State state)

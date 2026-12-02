@@ -84,27 +84,34 @@ the app checks for a live M6 8K link before requesting the battery percentage.
   handle it will use.
 - **Receiver state:** send `B5 03` followed by 62 zero bytes. Accept a 64-byte report starting with
   `B6 03`. Three five-byte slots start at offsets 3, 8 and 13. A live M6 8K slot contains `34 34 49 D0 01`
-  (little-endian VID/PID and live flag). Without a matching live slot, the sequence ends here.
+  (little-endian VID/PID and live flag). Without a matching live slot, the sequence ends here. The
+  receiver answers from its own slot table without involving the mouse, so this query is the
+  Keychron-specific connection check (see [Power-safe polling](#power-safe-polling)).
 - **Mouse status:** send `B3 06` followed by 62 zero bytes. Accept a 64-byte report starting with
   `B4 06`. The low seven bits of byte 20 are the percentage (0–100), and bit 7 is the charging flag.
   The app displays the percentage. Other report IDs, command echoes and lengths are ignored while
   waiting for the expected reply. The two requests and replies share a 1.2-second timeout.
-- **Reference:** [keychron-battery-dkms](https://github.com/csutcliff/keychron-battery-dkms/blob/main/keychron_battery.c#L267-L324)
-  documents the status query and receiver slot layout in code. The Linux driver does not require a fixed
-  receiver-state reply ID. The Windows implementation accepts only `B6 03` for that query.
+- **References:** `B3 06` matches Keychron Launcher's traffic as documented in
+  [oBusk/squeak](https://github.com/oBusk/squeak/blob/HEAD/docs/protocol.md), whose captures also show
+  the receiver dropping the link when the M6 sleeps. The `B5 03` receiver-slot query and slot layout come
+  from [keychron-battery-dkms](https://github.com/csutcliff/keychron-battery-dkms/blob/main/keychron_battery.c#L267-L324).
+  That Linux driver does not require a fixed receiver-state reply ID; this app accepts only `B6 03`.
 - **Hardware check:** the contributor verified the descriptor and a battery reading with a Keychron
-  M6 8K in 2.4 GHz mode through an Ultra-Link 8K reporting USB device revision `0106`.
+  M6 8K in 2.4 GHz mode through an Ultra-Link 8K, both on factory firmware: receiver USB revision `0106`
+  (Keychron Launcher: V0.1.6), mouse USB revision `0102` (read over its USB-C cable).
 
 ## Power-safe polling
 
-The app avoids sending battery requests to devices that it knows are asleep or disconnected.
+The app must never wake a sleeping device or keep it awake.
 
 - Every minute it reads only what Windows already holds (connection flags, cached levels).
-- A standard HID or Switch Pro request goes only to a connected device, and only right after it connects (the
-  user just woke it) or while the user has been active in the last 60 seconds.
-- With permission and recent user activity, the app can query the Keychron USB receiver even when it
-  has no last known mouse link, so it can discover a reconnect. Only a fresh response reporting a live
-  M6 8K link allows the mouse status request. The mouse's wake behaviour is firmware-dependent.
+- For the Keychron M6 8K, the connection flag is the Ultra-Link 8K receiver's slot table: with the
+  user's permission the app asks the receiver (`B5 03`) on every poll. The receiver answers from its own
+  state and drops the link when the mouse sleeps, so the check never reaches the mouse.
+- A standard HID, Switch Pro or Keychron mouse status request goes only to a connected device, and only
+  right after it connects (the user just woke it) or while the user has been active in the last
+  60 seconds. For the M6 8K, "connected" means a fresh receiver reply reporting a live link, and "just
+  connected" means that link was absent on the previous check.
 - Scheduled reads use the configured poll interval (30 minutes by default, `PollMinutes` in
   `settings.json`). "Refresh now" can bypass the interval, but still respects the connection and
   recent-input checks, the 1-minute minimum attempt gap, and the 5-minute failure back-off.
