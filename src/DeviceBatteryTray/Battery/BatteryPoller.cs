@@ -8,7 +8,7 @@ namespace DeviceBatteryTray.Battery;
 /// </summary>
 internal sealed class BatteryPoller
 {
-    private sealed class State
+    internal sealed class State
     {
         public string Name = "";
         public DeviceKind Kind;
@@ -32,10 +32,12 @@ internal sealed class BatteryPoller
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private IReadOnlyList<HidBatteryEndpoint> _endpoints = [];
-    private IReadOnlyDictionary<string, KeychronM6BatteryEndpoint> _keychron =
-        new Dictionary<string, KeychronM6BatteryEndpoint>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, KeychronEndpoint> _keychron =
+        new Dictionary<string, KeychronEndpoint>(StringComparer.Ordinal);
     private IReadOnlyList<SwitchProEndpoint> _switchPro = [];
     private volatile bool _rediscover = true;
+
+    public bool HasKeychronReceiver => _keychron.Count > 0;
 
     /// <summary>Called when Windows reports a device change; HID collections are rescanned on the next poll.</summary>
     public void MarkDevicesChanged() => _rediscover = true;
@@ -55,7 +57,8 @@ internal sealed class BatteryPoller
         if (_rediscover || deviceWithoutEndpoint)
         {
             _rediscover = false;
-            (_endpoints, _keychron) = HidBatterySource.Discover(topology);
+            _endpoints = HidBatterySource.Discover(topology);
+            _keychron = KeychronSource.Discover(topology);
             _switchPro = SwitchProSource.Discover(topology);
         }
 
@@ -85,12 +88,13 @@ internal sealed class BatteryPoller
                 _states[key] = state;
             }
 
-            if (_keychron.TryGetValue(key, out KeychronM6BatteryEndpoint? receiver))
+            if (_keychron.TryGetValue(key, out KeychronEndpoint? receiver))
             {
-                var keychronInput = new HidPollInput(now, Connected: true, JustReconnected: false,
+                // USB presence does not tell us whether the mouse has just reconnected.
+                var keychronInput = new HidPollInput(now, state.Connected, JustReconnected: false,
                     state.LastHidSuccess, state.LastHidAttempt,
                     interval, sinceInput, manual);
-                ReadKeychronIfAllowed(state, receiver, keychronPermission, keychronInput);
+                ReadKeychronIfAllowed(state, keychronPermission, keychronInput, token => KeychronSource.Read(receiver, token));
                 continue;
             }
 
@@ -187,6 +191,7 @@ internal sealed class BatteryPoller
         }
 
         List<DeviceView> views = _states
+            .Where(s => !_keychron.ContainsKey(s.Key) || s.Value.Source == BatterySource.KeychronM6)
             .Select(s =>
             {
                 State state = s.Value;
@@ -197,12 +202,6 @@ internal sealed class BatteryPoller
                     permission = BatteryRequestPermission.SwitchPro;
                     awaitingPermission = !switchProAllowed;
                 }
-                else if (_keychron.ContainsKey(s.Key))
-                {
-                    permission = BatteryRequestPermission.KeychronM6;
-                    awaitingPermission = keychronPermission is not { IsCancellationRequested: false };
-                }
-
                 return new DeviceView(s.Key, state.Name, state.Percent, state.Source, state.ReadAt, state.Connected,
                     state.Kind, state.Buds, state.Charging, permission, awaitingPermission);
             })
@@ -225,56 +224,50 @@ internal sealed class BatteryPoller
 
     private readonly HashSet<string> _scannedKeys = new(StringComparer.Ordinal);
 
-    private static void ReadKeychronIfAllowed(State state, KeychronM6BatteryEndpoint receiver,
-        CancellationToken? permission, in HidPollInput input)
+    internal static void ReadKeychronIfAllowed(State state, CancellationToken? permission,
+        in HidPollInput input, Func<CancellationToken, KeychronReading> read)
     {
-        if (state.Name.Length == 0)
+        if (permission is not { IsCancellationRequested: false } token)
         {
-            state.Name = KeychronM6BatteryEndpoint.ReceiverName;
-            state.Kind = DeviceKind.Mouse;
-            state.Connected = true;
-        }
-
-        if (permission is not CancellationToken token || token.IsCancellationRequested)
-        {
-            state.Percent = null;
-            state.Source = null;
-            state.ReadAt = null;
-            state.LastHidAttempt = null;
-            state.LastHidSuccess = null;
+            ClearKeychronReading(state);
             return;
         }
 
-        if (!PollPolicy.ShouldReadHid(input))
+        if (!PollPolicy.ShouldProbeKeychron(input))
         {
             return;
         }
 
         state.LastHidAttempt = input.Now;
-        (int? percent, bool? connected) = receiver.Read(token);
+        var (percent, connected) = read(token);
         if (token.IsCancellationRequested)
         {
+            ClearKeychronReading(state);
             return;
         }
 
-        if (connected is bool link)
-        {
-            state.Connected = link;
-            if (link)
-            {
-                state.Name = KeychronM6BatteryEndpoint.MouseName;
-            }
-        }
-
+        state.Connected = connected == true;
         string result = percent is int p ? p + "%" : connected == false ? "no active M6 link" : "no valid reply";
-        Log.Write($"Keychron read {state.Name}: {result}");
-        if (percent is int level)
+        Log.Write($"Keychron read {KeychronProtocol.MouseName}: {result}");
+        if (connected == true && percent is int level)
         {
+            state.Name = KeychronProtocol.MouseName;
+            state.Kind = DeviceKind.Mouse;
             state.Percent = level;
             state.Source = BatterySource.KeychronM6;
             state.ReadAt = input.Now;
             state.LastHidSuccess = input.Now;
         }
+    }
+
+    private static void ClearKeychronReading(State state)
+    {
+        state.Connected = false;
+        state.Percent = null;
+        state.Source = null;
+        state.ReadAt = null;
+        state.LastHidAttempt = null;
+        state.LastHidSuccess = null;
     }
 
     /// <summary>One passive listening window for all connected Apple earbuds that are due (see PollPolicy).</summary>

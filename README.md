@@ -13,7 +13,7 @@ battery indicator in the taskbar that also shows AirPods battery and game contro
 - **One icon per device**, in the style of the Windows system icons.
 - **Colour only when it matters:** amber when the battery is low, red when it is critical.
 - **Details on hover:** the level and when it was read; for AirPods each bud and the case.
-- **Gentle on batteries:** a sleeping device is never woken up to read its level.
+- **Gentle on batteries:** uses cached levels where possible and checks connectivity before asking for a level.
 - **Private:** no internet access, no telemetry, no automatic updates.
 - **Languages:** English, Français, Español, Deutsch, Русский, Українська, Беларуская. The app follows
   the Windows display language; change it in the menu under **Language**.
@@ -54,15 +54,14 @@ Three more kinds of devices work in their own way:
 - AirPods: the app listens to the status the earbuds broadcast anyway.
 - Controllers that connect over Bluetooth as a Nintendo Switch Pro Controller, **after you allow it**
   (below).
-- Keychron M6 8K in 2.4 GHz mode through the Ultra-Link 8K USB receiver. In **Devices**, open
-  **Keychron Ultra-Link 8K** and turn on **Allow battery requests**. This setting is off by default
-  and independent of Switch Pro permission.
+- Keychron M6 8K in 2.4 GHz mode through the Ultra-Link 8K USB receiver, **after you allow it** (below).
 
 ### Tested devices
 
 | Tested device | Connection | Shown |
 |---|---|---|
 | Keychron K2 | Bluetooth | level (HID) |
+| Keychron M6 8K (tested by the contributor) | 2.4 GHz via Ultra-Link 8K | level (HID), after you allow it |
 | JLab JBuds Party | Bluetooth | level (Windows) |
 | Sennheiser Accentum Wireless | Bluetooth | level (Windows) |
 | Apple AirPods 4 | Bluetooth | lower bud; each bud and the case in the tooltip |
@@ -87,22 +86,27 @@ not a USB receiver; firmware, Windows version and connection mode can change the
 | Speakers | Sony [SRS-XG300](https://helpguide.sony.net/speaker/srs-xg300/v1/en/contents/TP1000669896.html), [SRS-XE200](https://helpguide.sony.net/speaker/srs-xe200/v1/en/contents/TP1000612940.html) | HFP battery, shown on phones |
 | Controllers | Nintendo Switch Pro Controller (original, not for Switch 2), after you allow it | The tested 8BitDo Ultimate 2C Bluetooth connects as this controller |
 
-### Switch Pro controllers need your permission
+### Device writes only with permission
 
-These controllers report their battery only when asked, and asking means sending the controller a
-request. Such a controller first appears greyed out without a level, and its menu offers
-**Allow battery requests**.
+Switch Pro controllers and the Keychron M6 8K through its Ultra-Link 8K receiver need explicit
+permission to send their battery status requests. Both permissions are off by default and independent.
 
-**By turning on "Allow battery requests" you consent to these requests and accept the risk that comes
-with them.** The app is provided without warranty (see the [licence](LICENSE)).
+**By turning on "Allow battery requests" for Switch Pro or Keychron, you consent to the corresponding
+requests and accept the risk that comes with them.** The app is provided without warranty
+(see the [licence](LICENSE)).
 
+- A Switch Pro controller first appears greyed out. Its device menu offers **Allow battery requests**.
 - One permission covers all such controllers until you turn it off in any of their menus.
-- The app sends one fixed, read-only request (no vibration), only to a device that passes every
-  identity check, at most once per 30 minutes and only while you use the computer or right after the
-  controller connects.
+- The app sends the fixed Switch Pro device-info request (no vibration) only to a controller that
+  passes every identity check and is connected. It follows the poll interval or a manual refresh.
 - The level comes in five steps, shown as 100, 75, 50, 15 and 5 %, plus whether it is charging.
+- With a compatible Keychron receiver plugged in, turn on **Devices > Keychron M6 8K —
+  Allow battery requests**. The app checks for an active link to an M6 8K before asking for its
+  battery level. The mouse icon appears after its first valid level. Turning this setting off
+  clears the reading and removes the icon.
 
-Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers).
+Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers) and
+[Keychron M6 8K](docs/TECHNICAL.md#keychron-m6-8k).
 
 ## Planned
 

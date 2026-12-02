@@ -12,6 +12,7 @@ internal sealed record SwitchProEndpoint(string Path, string ContainerKey);
 /// comes only in reply to a request. Discovery reads descriptors Windows already holds.
 /// <see cref="Read"/> sends exactly
 /// <see cref="SwitchProProtocol.DeviceInfoRequest"/>, only with the user's permission, gated by PollPolicy.
+/// Switch Pro and <see cref="KeychronSource"/> are the only exceptions to read-only device access.
 /// </summary>
 internal static class SwitchProSource
 {
@@ -31,7 +32,7 @@ internal static class SwitchProSource
                 continue;
             }
 
-            if (Describe(handle) is not HidDescriptorSummary summary || !SwitchProProtocol.MatchesDescriptor(summary))
+            if (HidDescriptorReader.Read(handle) is not HidDescriptorSummary summary || !SwitchProProtocol.MatchesDescriptor(summary))
             {
                 Log.Write("Switch Pro candidate skipped: its HID descriptor is not a Pro Controller's");
                 continue;
@@ -62,7 +63,7 @@ internal static class SwitchProSource
         }
 
         // Check the descriptor again on the handle that will be written to: the path could now be another device.
-        if (Describe(handle) is not HidDescriptorSummary summary || !SwitchProProtocol.MatchesDescriptor(summary))
+        if (HidDescriptorReader.Read(handle) is not HidDescriptorSummary summary || !SwitchProProtocol.MatchesDescriptor(summary))
         {
             handle.Dispose();
             return null;
@@ -97,51 +98,5 @@ internal static class SwitchProSource
         {
             handle.Dispose(); // also when the FileStream could not be created
         }
-    }
-
-    private static HidDescriptorSummary? Describe(SafeFileHandle handle)
-    {
-        if (!Win32.HidD_GetPreparsedData(handle, out IntPtr preparsed))
-        {
-            return null;
-        }
-
-        try
-        {
-            if (Win32.HidP_GetCaps(preparsed, out HidpCaps caps) != Win32.HIDP_STATUS_SUCCESS)
-            {
-                return null;
-            }
-
-            return new HidDescriptorSummary(caps.UsagePage, caps.Usage, caps.InputReportByteLength,
-                caps.OutputReportByteLength, Values(preparsed, 0, caps.NumberInputValueCaps),
-                Values(preparsed, 1, caps.NumberOutputValueCaps));
-        }
-        finally
-        {
-            Win32.HidD_FreePreparsedData(preparsed);
-        }
-    }
-
-    /// <summary>(usage page, report id) of every value a report type declares; 0 = input, 1 = output.</summary>
-    private static HashSet<(ushort Page, byte ReportId)> Values(IntPtr preparsed, int reportType, ushort count)
-    {
-        var result = new HashSet<(ushort Page, byte ReportId)>();
-        if (count == 0)
-        {
-            return result;
-        }
-
-        var valueCaps = new HidpValueCaps[count];
-        ushort length = count;
-        if (Win32.HidP_GetValueCaps(reportType, valueCaps, ref length, preparsed) == Win32.HIDP_STATUS_SUCCESS)
-        {
-            for (int i = 0; i < length; i++)
-            {
-                result.Add((valueCaps[i].UsagePage, valueCaps[i].ReportId));
-            }
-        }
-
-        return result;
     }
 }

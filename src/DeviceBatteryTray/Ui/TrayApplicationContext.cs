@@ -72,6 +72,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         _tick.Stop();
         _deviceChangeDelay.Stop();
+        _keychronPollPermission?.Cancel();
         _tray.Dispose();
         _menu.Dispose();
         _window.Dispose();
@@ -164,6 +165,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
             devices.DropDownItems.Add(DeviceMenu(device));
         }
 
+        if (_poller.HasKeychronReceiver || _settings.KeychronM6Requests)
+        {
+            var allowKeychron = new ToolStripMenuItem($"{KeychronProtocol.MouseName} — {Strings.AllowBatteryRequests}")
+            {
+                Checked = _settings.KeychronM6Requests,
+            };
+            allowKeychron.Click += (_, _) => ToggleBatteryRequests(BatteryRequestPermission.KeychronM6);
+            devices.DropDownItems.Add(allowKeychron);
+        }
+
         _menu.Items.Add(devices);
         _menu.Items.Add(new ToolStripSeparator());
 
@@ -200,9 +211,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             var allow = new ToolStripMenuItem(Strings.AllowBatteryRequests)
             {
-                Checked = permission == BatteryRequestPermission.KeychronM6
-                    ? _settings.KeychronM6Requests
-                    : _settings.SwitchProRequests,
+                Checked = _settings.SwitchProRequests,
             };
             allow.Click += (_, _) => ToggleBatteryRequests(permission);
             menu.DropDownItems.Add(allow);
@@ -285,10 +294,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (permission == BatteryRequestPermission.KeychronM6)
         {
             allowed = _settings.KeychronM6Requests = !_settings.KeychronM6Requests;
-            device = KeychronM6BatteryEndpoint.ReceiverName;
+            device = KeychronProtocol.ReceiverName;
             if (!allowed)
             {
                 _keychronPollPermission?.Cancel();
+                _devices = _devices.Where(view => view.Source != BatterySource.KeychronM6).ToArray();
+                _tray.Sync(_devices, _settings);
             }
         }
         else

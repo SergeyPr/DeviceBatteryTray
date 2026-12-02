@@ -102,6 +102,9 @@ internal static class Win32
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     public static extern int CM_Locate_DevNodeW(out uint devInst, string deviceId, uint flags);
 
+    [DllImport("cfgmgr32.dll")]
+    public static extern int CM_Get_Parent(out uint parent, uint devInst, uint flags);
+
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     public static extern int CM_Get_DevNode_PropertyW(uint devInst, in DevPropKey key, out uint type,
         [Out] byte[]? buffer, ref uint size, uint flags);
@@ -157,7 +160,7 @@ internal static class Win32
     public const uint FILE_SHARE_READ_WRITE = 0x3;
     public const uint OPEN_EXISTING = 3;
 
-    // Only SwitchProSource opens a device for reading and writing (see DeviceWriteGuardTests).
+    // Only SwitchProSource and KeychronSource open devices for reading and writing (see DeviceWriteGuardTests).
     public const uint GENERIC_READ = 0x80000000;
     public const uint GENERIC_WRITE = 0x40000000;
     public const uint FILE_FLAG_OVERLAPPED = 0x40000000;

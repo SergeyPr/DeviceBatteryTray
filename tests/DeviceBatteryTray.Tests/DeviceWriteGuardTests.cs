@@ -13,7 +13,7 @@ namespace DeviceBatteryTray.Tests;
 public sealed class DeviceWriteGuardTests
 {
     private static readonly Assembly App = typeof(BatteryPoller).Assembly;
-    private static readonly Type[] AllowedWriters = [typeof(SwitchProSource), typeof(KeychronM6BatteryEndpoint)];
+    private static readonly Type[] AllowedWriters = [typeof(SwitchProSource), typeof(KeychronSource)];
 
     private static readonly string[] ForbiddenImports =
         ["WriteFile", "WriteFileEx", "DeviceIoControl", "HidD_SetFeature", "HidD_SetOutputReport"];

@@ -10,23 +10,25 @@ public sealed class DeviceTopologyTests
     [DataRow(true)]
     public void ConnectedClassicAudioWinsOverCachedLeValues(bool reverse)
     {
-        (string Id, bool? Connected, byte? Battery)[] nodes =
+        (uint Node, string Id, bool Connected)[] roots =
         [
-            (@"BTHLE\DEV_01", false, 100),
-            (@"BTHENUM\DEV_02", true, null),
-            (@"BTHENUM\{hands-free-service}", null, 86),
-            (@"BTHLE\DEV_03", false, 100),
+            (1, @"BTHLE\DEV_01", false),
+            (2, @"BTHENUM\DEV_02", true),
+            (3, @"BTHLE\DEV_03", false),
         ];
         if (reverse)
         {
-            Array.Reverse(nodes);
+            Array.Reverse(roots);
         }
 
         var state = new DeviceTopology.BluetoothState();
-        foreach (var node in nodes)
+        foreach (var root in roots)
         {
-            state.Observe(node.Id, node.Connected, node.Battery);
+            state.AddRoot(root.Node, root.Id, root.Connected);
         }
+        state.AddBattery(@"BTHLE\DEV_01", 1, 100);
+        state.AddBattery(@"BTHENUM\{hands-free-service}", null, 86);
+        state.AddBattery(@"BTHLE\DEV_03", 3, 100);
 
         Assert.IsTrue(state.HasRoot);
         Assert.IsTrue(state.Connected);
@@ -37,32 +39,46 @@ public sealed class DeviceTopologyTests
     public void ConnectedLeServiceWinsOverCachedClassicAudio()
     {
         var state = new DeviceTopology.BluetoothState();
-        state.Observe(@"BTHLE\DEV_01", true, null);
-        state.Observe(@"BTHLEDEVICE\{battery-service}", null, 0);
-        state.Observe(@"BTHENUM\DEV_02", false, null);
-        state.Observe(@"BTHENUM\{hands-free-service}", null, 70);
+        state.AddRoot(1, @"BTHLE\DEV_01", true);
+        state.AddRoot(2, @"BTHENUM\DEV_02", false);
+        state.AddBattery(@"BTHLEDEVICE\{battery-service}", 1, 0);
+        state.AddBattery(@"BTHENUM\{hands-free-service}", 2, 70);
 
         Assert.IsTrue(state.Connected);
         Assert.AreEqual(0, state.Percent);
     }
 
     [TestMethod]
-    public void DisconnectedLeRootDoesNotMaskAnotherConnectedLeRoot()
+    public void BatteryOnDisconnectedLeChildDoesNotMaskConnectedLeChild()
     {
         var state = new DeviceTopology.BluetoothState();
-        state.Observe(@"BTHLE\DEV_01", true, 86);
-        state.Observe(@"BTHLE\DEV_02", false, 100);
+        state.AddRoot(1, @"BTHLE\DEV_01", true);
+        state.AddRoot(2, @"BTHLE\DEV_02", false);
+        state.AddBattery(@"BTHLEDEVICE\{active-child}", 1, 86);
+        state.AddBattery(@"BTHLEDEVICE\{stale-child}", 2, 100);
 
         Assert.IsTrue(state.Connected);
         Assert.AreEqual(86, state.Percent);
     }
 
     [TestMethod]
+    public void AnUnownedChildCannotSupplyTheLevelWhenItsTransportHasTwoRoots()
+    {
+        var state = new DeviceTopology.BluetoothState();
+        state.AddRoot(1, @"BTHLE\DEV_01", true);
+        state.AddRoot(2, @"BTHLE\DEV_02", false);
+        state.AddBattery(@"BTHLEDEVICE\{unowned-child}", null, 100);
+
+        Assert.IsTrue(state.Connected);
+        Assert.IsNull(state.Percent);
+    }
+
+    [TestMethod]
     public void DisconnectedHeadphonesKeepTheirCachedBattery()
     {
         var state = new DeviceTopology.BluetoothState();
-        state.Observe(@"BTHENUM\DEV_01", false, null);
-        state.Observe(@"BTHENUM\{hands-free-service}", null, 70);
+        state.AddRoot(1, @"BTHENUM\DEV_01", false);
+        state.AddBattery(@"BTHENUM\{hands-free-service}", 1, 70);
 
         Assert.IsFalse(state.Connected);
         Assert.AreEqual(70, state.Percent);

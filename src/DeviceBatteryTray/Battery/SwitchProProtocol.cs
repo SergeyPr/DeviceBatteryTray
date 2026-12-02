@@ -17,17 +17,8 @@ internal readonly record struct SwitchProReading(int Level, bool Charging)
     };
 }
 
-/// <summary>What a HID collection's descriptor declares, as Windows already holds it (no device traffic).</summary>
-internal sealed record HidDescriptorSummary(
-    ushort UsagePage,
-    ushort Usage,
-    ushort InputReportLength,
-    ushort OutputReportLength,
-    IReadOnlySet<(ushort Page, byte ReportId)> InputValues,
-    IReadOnlySet<(ushort Page, byte ReportId)> OutputValues);
-
 /// <summary>
-/// The one request the app may send to a device: the Nintendo Switch Pro Controller "request device info"
+/// The request the app may send to a Nintendo Switch Pro Controller: the "request device info"
 /// subcommand (0x02), which only reads. Its reply carries the battery level. Used only with the user's
 /// permission and only for devices that pass every identity check below (see docs/TECHNICAL.md).
 /// </summary>

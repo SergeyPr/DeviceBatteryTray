@@ -25,7 +25,7 @@ internal sealed record HidBatteryEndpoint(
     int LogicalMax);
 
 /// <summary>
-/// Discovers standard battery usages and Keychron receivers using descriptors Windows already holds.
+/// Discovers standard battery usages using descriptors Windows already holds.
 /// Standard battery reads use HID GET_REPORT with zero access rights and are gated by PollPolicy.
 /// </summary>
 internal static class HidBatterySource
@@ -33,12 +33,10 @@ internal static class HidBatterySource
     private const int MaxAttempts = 6;
     private static readonly TimeSpan SlowReply = TimeSpan.FromSeconds(3);
 
-    public static (IReadOnlyList<HidBatteryEndpoint> Standard, IReadOnlyDictionary<string, KeychronM6BatteryEndpoint> Keychron)
-        Discover(DeviceTopology topology)
+    public static IReadOnlyList<HidBatteryEndpoint> Discover(DeviceTopology topology)
     {
         Win32.HidD_GetHidGuid(out Guid hidGuid);
         var endpoints = new List<HidBatteryEndpoint>();
-        var keychron = new Dictionary<string, KeychronM6BatteryEndpoint>(StringComparer.Ordinal);
 
         foreach (string path in DeviceProperties.PresentInterfaces(hidGuid))
         {
@@ -58,12 +56,6 @@ internal static class HidBatterySource
                 string? instanceId = DeviceProperties.InterfaceInstanceId(path);
                 string containerKey = instanceId is null ? "path:" + path.ToUpperInvariant() : topology.ContainerKeyFor(instanceId);
 
-                if (KeychronM6BatteryEndpoint.IsReceiver(handle, caps))
-                {
-                    // This receiver can also expose collections for other devices it has paired with.
-                    keychron.TryAdd("keychron-m6:" + containerKey, new KeychronM6BatteryEndpoint(path));
-                }
-
                 Collect(endpoints, path, containerKey, preparsed, HidReportKind.Input, caps.NumberInputValueCaps, caps.InputReportByteLength);
                 Collect(endpoints, path, containerKey, preparsed, HidReportKind.Feature, caps.NumberFeatureValueCaps, caps.FeatureReportByteLength);
             }
@@ -73,7 +65,7 @@ internal static class HidBatterySource
             }
         }
 
-        return (endpoints, keychron);
+        return endpoints;
     }
 
     /// <summary>Returns the battery percentage, or null when the device gave no valid reply.</summary>
